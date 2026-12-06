@@ -17,35 +17,61 @@ const levelSelectDialog = document.querySelector("#level-select-dialog");
 let width = 0;
 let height = 0;
 let stars = [];
+let galaxyParticles = [];
 let animationFrame = 0;
 let lastFrameTime = 0;
+let nextShootingStarTime = 0;
+let shootingStar = null;
 let selectedSector = 1;
 let audioContext = null;
 let ambientOscillators = [];
 let soundEnabled = false;
 
 function createStars() {
-  const count = Math.max(90, Math.round((width * height) / 3600));
+  const count = Math.max(100, Math.min(300, Math.round((width * height) / 3000)));
   stars = Array.from({ length: count }, () => ({
     x: Math.random() * width,
     y: Math.random() * height,
-    radius: Math.random() * 1.25 + 0.25,
-    alpha: Math.random() * 0.65 + 0.2,
-    speed: Math.random() * 7 + 2,
+    radius: Math.random() * 1.1 + 0.25,
+    alpha: Math.random() * 0.55 + 0.2,
+    speed: (Math.random() * 7 + 2) * (Math.random() < 0.72 ? 0.28 : 1),
     twinkle: Math.random() * Math.PI * 2,
+    color: ["222, 220, 255", "188, 212, 255", "255, 225, 209"][Math.floor(Math.random() * 3)],
   }));
+}
+
+function createGalaxyParticles() {
+  let seed = 7463;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  galaxyParticles = Array.from({ length: 105 }, () => {
+    const arm = Math.floor(random() * 3);
+    const distance = Math.sqrt(random());
+    const angle = distance * 5 + arm * ((Math.PI * 2) / 3) + (random() - 0.5) * 0.8;
+    return {
+      x: Math.cos(angle) * distance,
+      y: Math.sin(angle) * distance * 0.52,
+      radius: random() * 1.1 + 0.35,
+      alpha: random() * 0.48 + 0.18,
+    };
+  });
 }
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
   width = bounds.width;
   height = bounds.height;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, width < 600 ? 1.5 : 2);
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   createStars();
+  shootingStar = null;
+  nextShootingStarTime = 3000;
+  createGalaxyParticles();
 
   if (reducedMotion.matches) {
     drawScene(0, 0);
@@ -74,13 +100,229 @@ function drawBackground(time) {
   context.fillStyle = nebula;
   context.fillRect(0, 0, width, height);
 
+  const distantNebula = context.createRadialGradient(
+    width * 0.22,
+    height * 0.25,
+    0,
+    width * 0.22,
+    height * 0.25,
+    Math.min(width, height) * 0.52,
+  );
+  distantNebula.addColorStop(0, "rgba(48, 108, 151, 0.16)");
+  distantNebula.addColorStop(0.55, "rgba(40, 73, 132, 0.09)");
+  distantNebula.addColorStop(1, "rgba(30, 36, 90, 0)");
+  context.fillStyle = distantNebula;
+  context.fillRect(0, 0, width, height);
+
+  const violetCloud = context.createRadialGradient(
+    width * 0.78,
+    height * 0.78,
+    0,
+    width * 0.78,
+    height * 0.78,
+    Math.min(width, height) * 0.48,
+  );
+  violetCloud.addColorStop(0, "rgba(108, 67, 151, 0.13)");
+  violetCloud.addColorStop(1, "rgba(39, 27, 77, 0)");
+  context.fillStyle = violetCloud;
+  context.fillRect(0, 0, width, height);
+
   stars.forEach((star) => {
     const pulse = reducedMotion.matches ? 1 : 0.75 + Math.sin(time / 900 + star.twinkle) * 0.25;
     context.beginPath();
-    context.fillStyle = `rgba(222, 220, 255, ${star.alpha * pulse})`;
+    context.fillStyle = `rgba(${star.color}, ${star.alpha * pulse})`;
     context.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
     context.fill();
   });
+}
+
+function drawDistantGalaxy(time) {
+  const centerX = width * 0.83;
+  const centerY = height * 0.2;
+  const radius = Math.min(width, height) * 0.115;
+  const rotation = reducedMotion.matches ? -0.22 : -0.22 + time * 0.000002;
+
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(rotation);
+
+  const glow = context.createRadialGradient(0, 0, radius * 0.08, 0, 0, radius * 1.5);
+  glow.addColorStop(0, "rgba(247, 215, 255, 0.34)");
+  glow.addColorStop(0.16, "rgba(181, 130, 255, 0.25)");
+  glow.addColorStop(0.52, "rgba(89, 114, 221, 0.12)");
+  glow.addColorStop(1, "rgba(72, 81, 169, 0)");
+  context.fillStyle = glow;
+  context.beginPath();
+  context.ellipse(0, 0, radius * 1.5, radius * 0.78, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.lineCap = "round";
+  context.lineWidth = Math.max(1, radius * 0.035);
+  context.strokeStyle = "rgba(185, 143, 255, 0.19)";
+  context.shadowColor = "#a582ff";
+  context.shadowBlur = radius * 0.24;
+  for (let arm = 0; arm < 3; arm += 1) {
+    context.beginPath();
+    for (let step = 0; step <= 64; step += 1) {
+      const progress = step / 64;
+      const angle = arm * ((Math.PI * 2) / 3) + progress * 5;
+      const x = Math.cos(angle) * progress * radius;
+      const y = Math.sin(angle) * progress * radius * 0.52;
+      if (step === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+    context.stroke();
+  }
+  context.shadowBlur = 0;
+
+  galaxyParticles.forEach((particle) => {
+    context.beginPath();
+    context.fillStyle = `rgba(237, 224, 255, ${particle.alpha})`;
+    context.arc(
+      particle.x * radius,
+      particle.y * radius,
+      particle.radius,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+  });
+
+  context.restore();
+}
+
+function drawPlanet(x, y, radius, colors, withRings, time, phase) {
+  const drift = reducedMotion.matches ? 0 : Math.sin(time / 4200 + phase) * radius * 0.025;
+  context.save();
+  context.translate(x, y + drift);
+
+  if (withRings) {
+    context.save();
+    context.rotate(-0.2);
+    context.strokeStyle = "rgba(169, 198, 255, 0.44)";
+    context.lineWidth = Math.max(1.5, radius * 0.11);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.72, radius * 0.48, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "rgba(227, 216, 255, 0.28)";
+    context.lineWidth = Math.max(1, radius * 0.025);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.9, radius * 0.56, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
+  context.save();
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.clip();
+
+  const surface = context.createRadialGradient(
+    -radius * 0.38,
+    -radius * 0.36,
+    radius * 0.08,
+    radius * 0.2,
+    radius * 0.15,
+    radius * 1.4,
+  );
+  surface.addColorStop(0, colors[0]);
+  surface.addColorStop(0.56, colors[1]);
+  surface.addColorStop(1, colors[2]);
+  context.fillStyle = surface;
+  context.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+  context.globalAlpha = 0.2;
+  context.strokeStyle = colors[0];
+  context.lineWidth = Math.max(1, radius * 0.12);
+  for (let band = -2; band <= 2; band += 1) {
+    const bandY = band * radius * 0.32;
+    context.beginPath();
+    context.moveTo(-radius, bandY);
+    context.quadraticCurveTo(0, bandY + radius * 0.13, radius, bandY - radius * 0.04);
+    context.stroke();
+  }
+  context.restore();
+
+  context.strokeStyle = "rgba(223, 219, 255, 0.32)";
+  context.lineWidth = Math.max(1, radius * 0.035);
+  context.beginPath();
+  context.arc(0, 0, radius * 0.98, -Math.PI * 0.83, -Math.PI * 0.18);
+  context.stroke();
+  context.restore();
+}
+
+function drawPlanets(time) {
+  const scale = Math.min(width, height);
+  drawPlanet(
+    width * 0.16,
+    height * 0.3,
+    scale * 0.048,
+    ["#c4f1ef", "#45859a", "#101d42"],
+    true,
+    time,
+    0.2,
+  );
+  drawPlanet(
+    width * 0.46,
+    height * 0.82,
+    scale * 0.034,
+    ["#f3d9b8", "#bb7180", "#352746"],
+    false,
+    time,
+    2.4,
+  );
+}
+
+function drawShootingStar(time) {
+  if (reducedMotion.matches) {
+    shootingStar = null;
+    return;
+  }
+
+  if (!shootingStar && time >= nextShootingStarTime) {
+    shootingStar = {
+      x: Math.random() * width * 0.7 + width * 0.15,
+      y: Math.random() * height * 0.35,
+      angle: Math.PI * (0.18 + Math.random() * 0.16),
+      duration: 360 + Math.random() * 280,
+      startTime: time,
+    };
+  }
+
+  if (!shootingStar) {
+    return;
+  }
+
+  const progress = (time - shootingStar.startTime) / shootingStar.duration;
+  if (progress >= 1) {
+    shootingStar = null;
+    nextShootingStarTime = time + 6500 + Math.random() * 9000;
+    return;
+  }
+
+  const distance = Math.min(width, height) * 0.66 * progress;
+  const headX = shootingStar.x + Math.cos(shootingStar.angle) * distance;
+  const headY = shootingStar.y + Math.sin(shootingStar.angle) * distance;
+  const tailLength = Math.min(width, height) * 0.11;
+  const tailX = headX - Math.cos(shootingStar.angle) * tailLength;
+  const tailY = headY - Math.sin(shootingStar.angle) * tailLength;
+  const trail = context.createLinearGradient(tailX, tailY, headX, headY);
+  trail.addColorStop(0, "rgba(196, 184, 255, 0)");
+  trail.addColorStop(1, "rgba(222, 235, 255, 0.8)");
+
+  context.save();
+  context.strokeStyle = trail;
+  context.lineWidth = 1.4;
+  context.shadowColor = "#c5b4ff";
+  context.shadowBlur = 9;
+  context.beginPath();
+  context.moveTo(tailX, tailY);
+  context.lineTo(headX, headY);
+  context.stroke();
+  context.restore();
 }
 
 function drawBlackHole(time) {
@@ -201,6 +443,9 @@ function drawShip() {
 
 function drawScene(time, delta) {
   drawBackground(time);
+  drawDistantGalaxy(time);
+  drawShootingStar(time);
+  drawPlanets(time);
   drawBlackHole(time);
   drawShip();
 
@@ -380,6 +625,7 @@ renderLevelOptions();
 
 const resizeObserver = new ResizeObserver(resizeCanvas);
 resizeObserver.observe(canvas);
+window.addEventListener("resize", resizeCanvas);
 
 if (reducedMotion.matches) {
   resizeCanvas();
@@ -389,9 +635,20 @@ if (reducedMotion.matches) {
 
 reducedMotion.addEventListener("change", () => {
   window.cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
   if (reducedMotion.matches) {
     resizeCanvas();
-  } else {
+  } else if (!document.hidden) {
+    lastFrameTime = 0;
+    animationFrame = window.requestAnimationFrame(animate);
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    window.cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  } else if (!reducedMotion.matches && !animationFrame) {
     lastFrameTime = 0;
     animationFrame = window.requestAnimationFrame(animate);
   }
