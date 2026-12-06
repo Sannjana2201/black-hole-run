@@ -4,8 +4,13 @@ const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
+const SURVIVAL_POINTS_PER_SECOND = 10;
+const STAR_PICKUP_POINTS = 100;
+const CHECKPOINT_POINTS = 250;
+const STAR_PICKUP_COUNT = 5;
 const OBSTACLE_HIT_DAMAGE = 18;
 const OBSTACLE_IMPACT_DURATION = 900;
+const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
 const OBSTACLE_PALETTES = {
   asteroid: { light: "#b9a694", middle: "#6c626c", dark: "#302d3d", edge: "#c6b7a5" },
   rock: { light: "#a6abc0", middle: "#62687f", dark: "#292d41", edge: "#aeb4ce" },
@@ -25,6 +30,8 @@ const SHIP_COLLISION_POLYGON = [
 ];
 const menuScreen = document.querySelector("#menu-screen");
 const missionScreen = document.querySelector("#mission-screen");
+const missionCard = document.querySelector(".mission-card");
+const touchControls = document.querySelector("#touch-controls");
 const systemStatus = document.querySelector("#system-status-text");
 const missionSector = document.querySelector("#mission-sector");
 const selectedSectorLabel = document.querySelector("#selected-sector-label");
@@ -46,6 +53,11 @@ const missionResult = document.querySelector("#mission-result");
 const resultEyebrow = document.querySelector("#result-eyebrow");
 const resultTitle = document.querySelector("#result-title");
 const resultDescription = document.querySelector("#result-description");
+const finalScore = document.querySelector("#final-score");
+const scoreValue = document.querySelector("#score-value");
+const starProgress = document.querySelector("#star-progress");
+const checkpointProgress = document.querySelector("#checkpoint-progress");
+const scoreToast = document.querySelector("#score-toast");
 
 let width = 0;
 let height = 0;
@@ -63,6 +75,11 @@ let missionState = "ready";
 let integrity = 100;
 let obstacles = [];
 let obstacleImpactUntil = 0;
+let collectibles = [];
+let checkpoints = [];
+let missionScore = 0;
+let survivalScoreRemainder = 0;
+let scoreToastUntil = 0;
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
@@ -428,6 +445,24 @@ function updateMissionHud(progress, inDanger, hasImpact = false) {
   }
 }
 
+function formatScore(score) {
+  return String(score).padStart(6, "0");
+}
+
+function updateScoreHud() {
+  scoreValue.textContent = formatScore(missionScore);
+  const starsCollected = collectibles.filter((item) => item.collected).length;
+  const checkpointsReached = checkpoints.filter((item) => item.reached).length;
+  starProgress.textContent = `STARS ${starsCollected}/${STAR_PICKUP_COUNT}`;
+  checkpointProgress.textContent = `CHECKPOINTS ${checkpointsReached}/${CHECKPOINT_X_POSITIONS.length}`;
+}
+
+function showScoreToast(message, time) {
+  scoreToast.textContent = message;
+  scoreToast.hidden = false;
+  scoreToastUntil = time + 1200;
+}
+
 function finishMission(succeeded, time) {
   missionState = succeeded ? "complete" : "failed";
   missionEndedAt = time;
@@ -441,6 +476,8 @@ function finishMission(succeeded, time) {
   resultDescription.textContent = succeeded
     ? "Your ship reached the safe destination."
     : "The black hole overwhelmed your ship. Try a different route.";
+  finalScore.textContent = `FINAL SCORE ${formatScore(missionScore)}`;
+  scoreToast.hidden = true;
   systemStatus.textContent = succeeded ? "SAFE ZONE REACHED" : "MISSION FAILED";
   missionResult.hidden = false;
 }
@@ -511,12 +548,17 @@ function createObstacles() {
       const destinationDistance = Math.hypot((x - 0.9) * width, (y - 0.72) * height);
       const clearStart = startDistance > minDimension * 0.17 + radius;
       const clearDestination = destinationDistance > minDimension * 0.14 + radius;
+      const clearCheckpoints = checkpoints.every(
+        (checkpoint) =>
+          Math.hypot((x - checkpoint.x) * width, (y - checkpoint.y) * height) >
+          minDimension * 0.12 + radius,
+      );
       const clearOtherObstacles = placed.every(
         (other) =>
           Math.hypot((x - other.x) * width, (y - other.y) * height) >
           minDimension * 0.09 + radius,
       );
-      if (clearStart && clearDestination && clearOtherObstacles) {
+      if (clearStart && clearDestination && clearCheckpoints && clearOtherObstacles) {
         break;
       }
     }
@@ -553,17 +595,158 @@ function createObstacles() {
   obstacles = placed;
 }
 
+function createStarPickups() {
+  const minDimension = Math.min(width, height);
+  const hole = getBlackHolePosition();
+  const placed = [];
+  for (let index = 0; index < STAR_PICKUP_COUNT; index += 1) {
+    let x = 0.5;
+    let y = 0.5;
+    let positionFound = false;
+
+    const isClearOfExistingStars = (candidateX, candidateY) =>
+      placed.every(
+        (item) =>
+          Math.hypot((candidateX - item.x) * width, (candidateY - item.y) * height) >
+          minDimension * 0.1,
+      );
+    const isClearOfMissionUi = (candidateX, candidateY) =>
+      !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.045);
+    const isValidPosition = (candidateX, candidateY, requireClearPath) => {
+      const startDistance = Math.hypot(
+        (candidateX - player.x) * width,
+        (candidateY - player.y) * height,
+      );
+      const destinationDistance = Math.hypot(
+        (candidateX - 0.9) * width,
+        (candidateY - 0.72) * height,
+      );
+      const holeDistance = Math.hypot(candidateX * width - hole.x, candidateY * height - hole.y);
+      if (
+        startDistance <= minDimension * 0.12 ||
+        destinationDistance <= minDimension * 0.11 ||
+        holeDistance <= minDimension * 0.38 ||
+        !isClearOfExistingStars(candidateX, candidateY) ||
+        !isClearOfMissionUi(candidateX, candidateY)
+      ) {
+        return false;
+      }
+
+      const clearCheckpoints = checkpoints.every(
+        (checkpoint) =>
+          Math.hypot(
+            (candidateX - checkpoint.x) * width,
+            (candidateY - checkpoint.y) * height,
+          ) >
+          minDimension * 0.09,
+      );
+      const clearObstacles = obstacles.every(
+        (obstacle) =>
+          Math.hypot(
+            (candidateX - obstacle.x) * width,
+            (candidateY - obstacle.y) * height,
+          ) >
+          minDimension * 0.07 + obstacle.radiusFactor * minDimension,
+      );
+      return !requireClearPath || (clearCheckpoints && clearObstacles);
+    };
+
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const candidateX = 0.06 + Math.random() * 0.88;
+      const candidateY = 0.08 + Math.random() * 0.84;
+      if (isValidPosition(candidateX, candidateY, true)) {
+        x = candidateX;
+        y = candidateY;
+        positionFound = true;
+        break;
+      }
+    }
+
+    for (let row = 0; !positionFound && row <= 24; row += 1) {
+      for (let column = 0; column <= 24; column += 1) {
+        const candidateX = 0.04 + (column / 24) * 0.92;
+        const candidateY = 0.06 + (row / 24) * 0.88;
+        if (isValidPosition(candidateX, candidateY, false)) {
+          x = candidateX;
+          y = candidateY;
+          positionFound = true;
+          break;
+        }
+      }
+    }
+
+    if (!positionFound) {
+      throw new Error("Unable to place a visible star pickup.");
+    }
+
+    placed.push({
+      x,
+      y,
+      radiusFactor: 0.022,
+      phase: Math.random() * Math.PI * 2,
+      rotation: Math.random() * Math.PI * 2,
+      collected: false,
+    });
+  }
+  return placed;
+}
+
+function createCheckpoints() {
+  const radius = Math.min(width, height) * 0.045;
+  const yCandidates = [0.62, 0.68, 0.74, 0.8, 0.86, 0.92];
+  const availableY = yCandidates.find((candidate) =>
+    CHECKPOINT_X_POSITIONS.every((x) =>
+      !pointIsCoveredByMissionUi(x, candidate, radius * 1.5),
+    ),
+  );
+  const y = availableY === undefined ? 0.92 : availableY;
+
+  return CHECKPOINT_X_POSITIONS.map((x) => ({
+    x,
+    y,
+    radiusFactor: 0.045,
+    reached: false,
+  }));
+}
+
+function pointIsCoveredByMissionUi(x, y, padding) {
+  const canvasBounds = canvas.getBoundingClientRect();
+  const pointX = canvasBounds.left + x * width;
+  const pointY = canvasBounds.top + y * height;
+  const rectangles = [missionCard.getBoundingClientRect()];
+  if (touchControls.getClientRects().length) {
+    rectangles.push(touchControls.getBoundingClientRect());
+  }
+
+  return rectangles.some(
+    (rect) =>
+      pointX >= rect.left - padding &&
+      pointX <= rect.right + padding &&
+      pointY >= rect.top - padding &&
+      pointY <= rect.bottom + padding,
+  );
+}
+
 function obstacleCollidesWithPlayer(obstacle, time) {
+  return circleCollidesWithShip(
+    obstacle.x * width,
+    obstacle.y * height,
+    obstacle.radiusFactor * Math.min(width, height),
+    time,
+  );
+}
+
+function circleCollidesWithShip(centerX, centerY, radiusPixels, time) {
   const minDimension = Math.min(width, height);
   const scale = Math.max(0.7, Math.min(1.15, width / 850));
   const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
-  const deltaX = obstacle.x * width - player.x * width;
-  const deltaY = obstacle.y * height - (player.y * height + bob);
+  const deltaX = centerX - player.x * width;
+  const deltaY = centerY - (player.y * height + bob);
   const cosine = Math.cos(player.bank);
   const sine = Math.sin(player.bank);
   const localX = (deltaX * cosine + deltaY * sine) / (scale * player.facing);
   const localY = (-deltaX * sine + deltaY * cosine) / scale;
-  const radius = (obstacle.radiusFactor * minDimension) / scale;
+  const radius = radiusPixels / scale;
   let inside = false;
 
   for (
@@ -600,6 +783,57 @@ function obstacleCollidesWithPlayer(obstacle, time) {
   }
 
   return inside;
+}
+
+function updateScoring(delta, time) {
+  if (time >= scoreToastUntil) {
+    scoreToast.hidden = true;
+  }
+
+  survivalScoreRemainder += (delta / 1000) * SURVIVAL_POINTS_PER_SECOND;
+  let pointsAwarded = Math.floor(survivalScoreRemainder);
+  survivalScoreRemainder -= pointsAwarded;
+  let notification = "";
+
+  collectibles.forEach((item) => {
+    if (
+      !item.collected &&
+      circleCollidesWithShip(
+        item.x * width,
+        item.y * height,
+        item.radiusFactor * Math.min(width, height),
+        time,
+      )
+    ) {
+      item.collected = true;
+      pointsAwarded += STAR_PICKUP_POINTS;
+      notification = `STAR +${STAR_PICKUP_POINTS}`;
+    }
+  });
+
+  checkpoints.forEach((checkpoint, index) => {
+    if (
+      !checkpoint.reached &&
+      circleCollidesWithShip(
+        checkpoint.x * width,
+        checkpoint.y * height,
+        checkpoint.radiusFactor * Math.min(width, height),
+        time,
+      )
+    ) {
+      checkpoint.reached = true;
+      pointsAwarded += CHECKPOINT_POINTS;
+      notification = `CHECKPOINT ${index + 1} +${CHECKPOINT_POINTS}`;
+    }
+  });
+
+  if (pointsAwarded > 0) {
+    missionScore += pointsAwarded;
+    updateScoreHud();
+  }
+  if (notification) {
+    showScoreToast(notification, time);
+  }
 }
 
 function updateObstacles(delta, time) {
@@ -796,6 +1030,111 @@ function drawObstacles(time) {
       context.stroke();
     }
 
+    context.restore();
+  });
+}
+
+function drawCheckpoints(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  checkpoints.forEach((checkpoint, index) => {
+    const radius = minDimension * 0.034;
+    const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 420 + index) + 1) * 0.1;
+    const color = checkpoint.reached ? "#77eac9" : "#ffd982";
+    const x = checkpoint.x * width;
+    const y = checkpoint.y * height;
+
+    context.save();
+    context.translate(x, y);
+    context.strokeStyle = checkpoint.reached ? "rgba(119, 234, 201, 0.48)" : "rgba(255, 217, 130, 0.86)";
+    context.lineWidth = Math.max(1.2, radius * 0.08);
+    context.shadowColor = color;
+    context.shadowBlur = checkpoint.reached ? radius * 0.3 : radius * 0.8;
+    context.setLineDash(checkpoint.reached ? [] : [4, 5]);
+    context.beginPath();
+    context.arc(0, 0, radius * (1.2 + pulse), 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+
+    if (checkpoint.reached) {
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(1.5, radius * 0.16);
+      context.beginPath();
+      context.moveTo(-radius * 0.35, 0);
+      context.lineTo(-radius * 0.08, radius * 0.27);
+      context.lineTo(radius * 0.4, -radius * 0.28);
+      context.stroke();
+    } else {
+      context.fillStyle = color;
+      context.beginPath();
+      context.moveTo(0, -radius * 0.52);
+      context.lineTo(radius * 0.4, 0);
+      context.lineTo(0, radius * 0.52);
+      context.lineTo(-radius * 0.4, 0);
+      context.closePath();
+      context.fill();
+    }
+
+    context.shadowBlur = 0;
+    context.fillStyle = checkpoint.reached ? "rgba(145, 245, 220, 0.7)" : "#fff0c7";
+    context.font = "8px Consolas, 'Courier New', monospace";
+    context.textAlign = "center";
+    context.fillText(`CP ${index + 1}`, 0, radius * 2.15);
+    context.restore();
+  });
+}
+
+function drawStarPickups(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  collectibles.forEach((item) => {
+    if (item.collected) {
+      return;
+    }
+
+    const radius = item.radiusFactor * minDimension;
+    const rotation = reducedMotion.matches ? item.rotation : item.rotation + time * 0.00035;
+    const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 260 + item.phase) + 1) * 0.12;
+
+    context.save();
+    context.translate(item.x * width, item.y * height);
+    context.rotate(rotation);
+
+    const glow = context.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * (2.8 + pulse));
+    glow.addColorStop(0, "rgba(255, 230, 153, 0.42)");
+    glow.addColorStop(0.35, "rgba(255, 203, 105, 0.15)");
+    glow.addColorStop(1, "rgba(255, 203, 105, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, radius * (2.8 + pulse), 0, Math.PI * 2);
+    context.fill();
+
+    context.shadowColor = "#ffe69c";
+    context.shadowBlur = radius * 0.8;
+    context.fillStyle = "#fff4c4";
+    context.strokeStyle = "#ffc96a";
+    context.lineWidth = Math.max(1, radius * 0.12);
+    context.beginPath();
+    for (let point = 0; point < 10; point += 1) {
+      const pointRadius = point % 2 === 0 ? radius : radius * 0.44;
+      const angle = (point / 10) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(angle) * pointRadius;
+      const y = Math.sin(angle) * pointRadius;
+      if (point === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
     context.restore();
   });
 }
@@ -1008,6 +1347,7 @@ function updatePlayer(delta, time) {
   constrainPlayer();
   if (missionState === "active") {
     updateObstacles(delta, time);
+    updateScoring(delta, time);
     updateSurvival(delta, time);
   }
 }
@@ -1109,6 +1449,8 @@ function drawScene(time, delta) {
   drawShootingStar(time);
   drawPlanets(time);
   drawObstacles(time);
+  drawCheckpoints(time);
+  drawStarPickups(time);
   drawBlackHole(time);
   drawShip(time);
 
@@ -1163,6 +1505,13 @@ function showMenu() {
   integrity = 100;
   obstacles = [];
   obstacleImpactUntil = 0;
+  collectibles = [];
+  checkpoints = [];
+  missionScore = 0;
+  survivalScoreRemainder = 0;
+  scoreToastUntil = 0;
+  scoreToast.hidden = true;
+  updateScoreHud();
   updateMissionHud(0, false);
   missionResult.hidden = true;
   menuScreen.hidden = false;
@@ -1179,18 +1528,26 @@ function startMission() {
   player.y = 0.72;
   player.facing = 1;
   integrity = 100;
+  missionScore = 0;
+  survivalScoreRemainder = 0;
   obstacleImpactUntil = 0;
-  createObstacles();
+  scoreToastUntil = 0;
+  scoreToast.hidden = true;
   missionStartedAt = performance.now();
   missionEndedAt = null;
   missionState = "active";
   missionResult.hidden = true;
   missionScreen.classList.remove("in-danger");
   missionScreen.classList.remove("has-impact");
-  updateMissionHud(0, false);
   menuScreen.hidden = true;
   missionScreen.hidden = false;
   missionSector.textContent = formatSector(selectedSector);
+  checkpoints = createCheckpoints();
+  createObstacles();
+  collectibles = createStarPickups();
+  scoreToast.hidden = true;
+  updateScoreHud();
+  updateMissionHud(0, false);
   systemStatus.textContent = "MISSION IN PROGRESS";
   startAnimation();
 }

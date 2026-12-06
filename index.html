@@ -79,8 +79,19 @@
               <p class="eyebrow">SECTOR <span id="mission-sector">01</span> / 09</p>
               <h1 id="mission-title">Mission in progress<span>.</span></h1>
               <p class="mission-description">
-                Dodge drifting asteroids and debris, avoid the black hole, and reach the safe zone.
+                Dodge asteroids, collect stars and checkpoints, avoid the black hole, and reach the
+                safe zone.
               </p>
+              <div class="score-panel" role="group" aria-label="Mission score and collectibles">
+                <div class="score-heading">
+                  <span>MISSION SCORE</span>
+                  <strong id="score-value">000000</strong>
+                </div>
+                <div class="score-progress">
+                  <span id="star-progress">STARS 0/5</span>
+                  <span id="checkpoint-progress">CHECKPOINTS 0/3</span>
+                </div>
+              </div>
               <div class="mission-meters">
                 <div class="mission-meter">
                   <div class="meter-label">
@@ -130,6 +141,7 @@
             </div>
           </section>
           <div class="mission-alert" id="mission-alert" role="status" aria-live="polite" hidden></div>
+          <div class="score-toast" id="score-toast" role="status" aria-live="polite" hidden></div>
           <section
             class="mission-result"
             id="mission-result"
@@ -140,6 +152,7 @@
             <p class="eyebrow" id="result-eyebrow">MISSION REPORT</p>
             <h2 id="result-title">Mission complete</h2>
             <p id="result-description"></p>
+            <p class="final-score" id="final-score"></p>
             <div class="result-actions">
               <button class="button button-primary" id="retry-button" type="button">RETRY MISSION</button>
               <button class="button button-secondary" id="result-menu-button" type="button">RETURN TO MENU</button>
@@ -162,13 +175,14 @@
       </div>
       <p class="dialog-intro">
         Pick a sector and launch your mission. Dodge drifting space rocks, avoid the black hole,
-        and make it to the safe zone.
+        collect stars and checkpoints, and make it to the safe zone.
       </p>
       <ul class="instruction-list">
         <li><span class="instruction-number">01</span> Steer with the arrow keys or WASD.</li>
         <li><span class="instruction-number">02</span> On mobile, hold a directional button or swipe to steer.</li>
-        <li><span class="instruction-number">03</span> Avoid asteroids and floating debris; impacts damage your hull.</li>
-        <li><span class="instruction-number">04</span> Stay clear of the black hole and reach the glowing safe zone.</li>
+        <li><span class="instruction-number">03</span> Collect glowing stars and reach checkpoints for bonus points.</li>
+        <li><span class="instruction-number">04</span> Avoid asteroids and floating debris; impacts damage your hull.</li>
+        <li><span class="instruction-number">05</span> Stay clear of the black hole and reach the glowing safe zone.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>
