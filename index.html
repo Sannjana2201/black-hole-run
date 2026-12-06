@@ -179,19 +179,61 @@
           <div class="mission-alert" id="mission-alert" role="status" aria-live="polite" hidden></div>
           <div class="score-toast" id="score-toast" role="status" aria-live="polite" hidden></div>
           <section
-            class="mission-result"
-            id="mission-result"
-            aria-labelledby="result-title"
+            class="mission-result victory-screen"
+            id="victory-screen"
+            aria-labelledby="victory-title"
             aria-live="assertive"
             hidden
           >
-            <p class="eyebrow" id="result-eyebrow">MISSION REPORT</p>
-            <h2 id="result-title">Mission complete</h2>
-            <p id="result-description"></p>
-            <p class="final-score" id="final-score"></p>
+            <p class="eyebrow">MISSION COMPLETE</p>
+            <h2 id="victory-title">Victory!</h2>
+            <p class="mission-result-description">Your ship reached the glowing exit portal.</p>
+            <div class="result-stats" role="group" aria-label="Victory results">
+              <div>
+                <span>FINAL SCORE</span>
+                <strong id="victory-score"></strong>
+              </div>
+              <div>
+                <span>LEVEL COMPLETED</span>
+                <strong id="victory-level"></strong>
+              </div>
+              <div>
+                <span>SURVIVAL TIME</span>
+                <strong id="victory-survival-time"></strong>
+              </div>
+            </div>
             <div class="result-actions">
-              <button class="button button-primary" id="retry-button" type="button">RETRY MISSION</button>
-              <button class="button button-secondary" id="result-menu-button" type="button">RETURN TO MENU</button>
+              <button class="button button-primary" id="victory-play-again" type="button">PLAY AGAIN</button>
+              <button class="button button-secondary" id="victory-main-menu" type="button">MAIN MENU</button>
+            </div>
+          </section>
+          <section
+            class="mission-result game-over-screen"
+            id="game-over-screen"
+            aria-labelledby="game-over-title"
+            aria-live="assertive"
+            hidden
+          >
+            <p class="eyebrow">GAME OVER</p>
+            <h2 id="game-over-title">Mission failed.</h2>
+            <p class="mission-result-description" id="game-over-description"></p>
+            <div class="result-stats" role="group" aria-label="Mission results">
+              <div>
+                <span>FINAL SCORE</span>
+                <strong id="game-over-score"></strong>
+              </div>
+              <div>
+                <span>LEVEL</span>
+                <strong id="game-over-level"></strong>
+              </div>
+              <div>
+                <span>SURVIVAL TIME</span>
+                <strong id="game-over-survival-time"></strong>
+              </div>
+            </div>
+            <div class="result-actions">
+              <button class="button button-primary" id="game-over-play-again" type="button">PLAY AGAIN</button>
+              <button class="button button-secondary" id="game-over-main-menu" type="button">MAIN MENU</button>
             </div>
           </section>
           <section

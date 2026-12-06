@@ -1264,25 +1264,58 @@ h1 span {
   letter-spacing: -0.05em;
 }
 
-.mission-result.is-success h2,
-.mission-result.is-success .eyebrow {
+.victory-screen h2,
+.victory-screen .eyebrow {
   color: #8cf5dd;
 }
 
-.mission-result > p:not(.eyebrow) {
+.game-over-screen h2,
+.game-over-screen .eyebrow {
+  color: #ffb4c1;
+}
+
+.mission-result-description {
   max-width: 360px;
-  margin: 14px 0 25px;
+  margin: 12px 0 20px;
   color: #b6b2c7;
   font-size: 13px;
   line-height: 1.6;
 }
 
-.mission-result .final-score {
-  margin-top: -14px;
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(520px, 100%);
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.result-stats > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 8px;
+  border: 1px solid rgb(197 186 255 / 16%);
+  border-radius: 3px;
+  background: rgb(16 17 37 / 82%);
+}
+
+.result-stats span {
+  color: #aaa6bd;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.result-stats strong {
   color: #ffe79a;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .result-actions {
@@ -1334,6 +1367,23 @@ h1 span {
   .result-actions {
     width: min(100%, 300px);
     flex-direction: column;
+  }
+
+  .mission-result {
+    padding: 18px;
+  }
+
+  .result-stats {
+    gap: 5px;
+    margin-bottom: 16px;
+  }
+
+  .result-stats > div {
+    padding: 9px 5px;
+  }
+
+  .result-stats span {
+    font-size: 7px;
   }
 }
 

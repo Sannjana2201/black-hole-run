@@ -108,11 +108,17 @@ const gravityMeter = document.querySelector("#gravity-meter");
 const gravityFill = document.querySelector("#gravity-fill");
 const gravityLevel = document.querySelector("#gravity-level");
 const missionAlert = document.querySelector("#mission-alert");
-const missionResult = document.querySelector("#mission-result");
-const resultEyebrow = document.querySelector("#result-eyebrow");
-const resultTitle = document.querySelector("#result-title");
-const resultDescription = document.querySelector("#result-description");
-const finalScore = document.querySelector("#final-score");
+const victoryScreen = document.querySelector("#victory-screen");
+const victoryScore = document.querySelector("#victory-score");
+const victoryLevel = document.querySelector("#victory-level");
+const victorySurvivalTime = document.querySelector("#victory-survival-time");
+const victoryPlayAgain = document.querySelector("#victory-play-again");
+const gameOverScreen = document.querySelector("#game-over-screen");
+const gameOverDescription = document.querySelector("#game-over-description");
+const gameOverScore = document.querySelector("#game-over-score");
+const gameOverLevel = document.querySelector("#game-over-level");
+const gameOverSurvivalTime = document.querySelector("#game-over-survival-time");
+const gameOverPlayAgain = document.querySelector("#game-over-play-again");
 const scoreValue = document.querySelector("#score-value");
 const crystalProgress = document.querySelector("#crystal-progress");
 const powerupStatus = document.querySelector("#powerup-status");
@@ -534,6 +540,13 @@ function formatScore(score) {
   return String(score).padStart(6, "0");
 }
 
+function formatSurvivalTime(milliseconds) {
+  const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
 function updateScoreHud() {
   scoreValue.textContent = formatScore(missionScore);
   const starsCollected = collectibles.filter(
@@ -645,26 +658,28 @@ function finishMission(succeeded, time, reason = "hull") {
   missionScreen.classList.remove("in-danger");
   missionScreen.classList.remove("has-impact");
   missionAlert.hidden = true;
-  missionResult.classList.toggle("is-success", succeeded);
-  resultEyebrow.textContent = succeeded
-    ? "EXIT PORTAL REACHED"
-    : reason === "timeout"
-      ? "COUNTDOWN EXPIRED"
-      : "HULL INTEGRITY LOST";
-  resultTitle.textContent = succeeded
-    ? "You made it out."
-    : reason === "timeout"
-      ? "Time's up."
-      : "Mission failed.";
-  resultDescription.textContent = succeeded
-    ? "Your ship reached the glowing exit portal."
-    : reason === "timeout"
-      ? "The countdown expired before you reached the exit portal."
-      : "The black hole overwhelmed your ship. Try a different route.";
-  finalScore.textContent = `FINAL SCORE ${formatScore(missionScore)}`;
+  const survivalTime = formatSurvivalTime(time - missionStartedAt);
+  if (succeeded) {
+    victoryScore.textContent = formatScore(missionScore);
+    victoryLevel.textContent = formatSector(selectedSector);
+    victorySurvivalTime.textContent = survivalTime;
+    victoryScreen.hidden = false;
+    gameOverScreen.hidden = true;
+    victoryPlayAgain.focus();
+  } else {
+    gameOverDescription.textContent =
+      reason === "timeout"
+        ? "The countdown expired before you reached the exit portal."
+        : "The black hole overwhelmed your ship. Try a different route.";
+    gameOverScore.textContent = formatScore(missionScore);
+    gameOverLevel.textContent = formatSector(selectedSector);
+    gameOverSurvivalTime.textContent = survivalTime;
+    gameOverScreen.hidden = false;
+    victoryScreen.hidden = true;
+    gameOverPlayAgain.focus();
+  }
   scoreToast.hidden = true;
   systemStatus.textContent = succeeded ? "EXIT PORTAL REACHED" : "MISSION FAILED";
-  missionResult.hidden = false;
 }
 
 function updateSurvival(delta, time) {
@@ -2154,7 +2169,8 @@ function showMenu() {
   updatePowerupHud(performance.now());
   updateScoreHud();
   updateMissionHud(0, false);
-  missionResult.hidden = true;
+  victoryScreen.hidden = true;
+  gameOverScreen.hidden = true;
   menuScreen.hidden = false;
   missionScreen.hidden = true;
   systemStatus.textContent = "FLIGHT SYSTEMS ONLINE";
@@ -2187,7 +2203,8 @@ function startMission() {
   missionState = "active";
   missionTimeRemaining = getLevelConfig().missionTimeLimitSeconds * 1000;
   updateMissionTimer();
-  missionResult.hidden = true;
+  victoryScreen.hidden = true;
+  gameOverScreen.hidden = true;
   missionScreen.classList.remove("in-danger");
   missionScreen.classList.remove("has-impact");
   menuScreen.hidden = true;
@@ -2454,8 +2471,10 @@ resumeButton.addEventListener("click", resumeMission);
 document.querySelector("#restart-button").addEventListener("click", startMission);
 document.querySelector("#pause-menu-button").addEventListener("click", showMenu);
 document.querySelector("#return-button").addEventListener("click", showMenu);
-document.querySelector("#retry-button").addEventListener("click", startMission);
-document.querySelector("#result-menu-button").addEventListener("click", showMenu);
+victoryPlayAgain.addEventListener("click", startMission);
+document.querySelector("#victory-main-menu").addEventListener("click", showMenu);
+gameOverPlayAgain.addEventListener("click", startMission);
+document.querySelector("#game-over-main-menu").addEventListener("click", showMenu);
 document.querySelector("#home-link").addEventListener("click", (event) => {
   event.preventDefault();
   showMenu();
