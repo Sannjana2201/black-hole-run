@@ -1089,7 +1089,7 @@ function obstacleCollidesWithPlayer(obstacle, time) {
 
 function circleCollidesWithShip(centerX, centerY, radiusPixels, time) {
   const minDimension = Math.min(width, height);
-  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const scale = getShipScale();
   const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
   const deltaX = centerX - player.x * width;
   const deltaY = centerY - (player.y * height + bob);
@@ -1225,7 +1225,7 @@ function updateObstacles(delta, time) {
 }
 
 function updateShiftingGates(time) {
-  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const scale = getShipScale();
   const shipHalfWidth = (36 * scale + 8) / width;
   const shipHalfHeight = (20 * scale + 8) / height;
   const gateHalfWidth = (Math.min(width, height) * 0.012) / width;
