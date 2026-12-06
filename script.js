@@ -22,6 +22,16 @@ let animationFrame = 0;
 let lastFrameTime = 0;
 let nextShootingStarTime = 0;
 let shootingStar = null;
+const pressedKeys = new Set();
+const pressedControls = new Set();
+const player = {
+  x: 0.25,
+  y: 0.65,
+  velocityX: 0,
+  velocityY: 0,
+  bank: 0,
+  facing: 1,
+};
 let selectedSector = 1;
 let audioContext = null;
 let ambientOscillators = [];
@@ -64,6 +74,7 @@ function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   width = bounds.width;
   height = bounds.height;
+  constrainPlayer();
   const pixelRatio = Math.min(window.devicePixelRatio || 1, width < 600 ? 1.5 : 2);
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);
@@ -377,17 +388,96 @@ function drawBlackHole(time) {
   context.restore();
 }
 
-function drawShip() {
-  const x = width * 0.25;
-  const y = height * 0.55;
+function getFlightInput() {
+  let x = 0;
+  let y = 0;
+
+  if (pressedKeys.has("arrowleft") || pressedKeys.has("a") || pressedControls.has("left")) x -= 1;
+  if (pressedKeys.has("arrowright") || pressedKeys.has("d") || pressedControls.has("right")) x += 1;
+  if (pressedKeys.has("arrowup") || pressedKeys.has("w") || pressedControls.has("up")) y -= 1;
+  if (pressedKeys.has("arrowdown") || pressedKeys.has("s") || pressedControls.has("down")) y += 1;
+
+  const magnitude = Math.hypot(x, y);
+  if (magnitude > 1) {
+    x /= magnitude;
+    y /= magnitude;
+  }
+  return { x, y };
+}
+
+function isPlayerMoving() {
+  return Math.abs(player.velocityX) > 0.0005 || Math.abs(player.velocityY) > 0.0005;
+}
+
+function constrainPlayer() {
+  if (!width || !height) {
+    return;
+  }
   const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const marginX = (36 * scale + 8) / width;
+  const marginY = (20 * scale + 8) / height;
+  if (player.x < marginX || player.x > 1 - marginX) player.velocityX = 0;
+  if (player.y < marginY || player.y > 1 - marginY) player.velocityY = 0;
+  player.x = Math.max(marginX, Math.min(1 - marginX, player.x));
+  player.y = Math.max(marginY, Math.min(1 - marginY, player.y));
+}
+
+function updatePlayer(delta) {
+  if (!width || !height) {
+    return;
+  }
+
+  const seconds = delta / 1000;
+  const input = getFlightInput();
+  const speed = Math.min(width, height) * 0.68;
+  const easing = 1 - Math.exp(-(input.x || input.y ? 8 : 4.5) * seconds);
+  const targetVelocityX = (input.x * speed) / width;
+  const targetVelocityY = (input.y * speed) / height;
+
+  player.velocityX += (targetVelocityX - player.velocityX) * easing;
+  player.velocityY += (targetVelocityY - player.velocityY) * easing;
+  player.x += player.velocityX * seconds;
+  player.y += player.velocityY * seconds;
+  player.bank += (input.x * -0.12 - player.bank) * easing;
+  if (input.x !== 0) {
+    player.facing = Math.sign(input.x);
+  }
+  if (!input.x && Math.abs(player.velocityX) < 0.0005) player.velocityX = 0;
+  if (!input.y && Math.abs(player.velocityY) < 0.0005) player.velocityY = 0;
+  constrainPlayer();
+}
+
+function drawShip(time) {
+  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
+  const enginePulse = reducedMotion.matches ? 0.9 : 0.78 + (Math.sin(time / 85) + 1) * 0.14;
+  const speedRatio = Math.min(
+    1,
+    Math.hypot(player.velocityX * width, player.velocityY * height) /
+      Math.min(width, height) /
+      0.68,
+  );
 
   context.save();
-  context.translate(x, y);
-  context.scale(scale, scale);
+  context.translate(player.x * width, player.y * height + bob);
+  context.rotate(player.bank);
+  context.scale(player.facing * scale, scale);
+
+  const flameLength = 12 + enginePulse * 8 + speedRatio * 15;
+  const flame = context.createLinearGradient(-30, 0, -30 - flameLength, 0);
+  flame.addColorStop(0, "rgba(255, 222, 255, 0.9)");
+  flame.addColorStop(0.32, "rgba(172, 129, 255, 0.8)");
+  flame.addColorStop(1, "rgba(81, 160, 255, 0)");
+  context.fillStyle = flame;
+  context.beginPath();
+  context.moveTo(-26, -3.2);
+  context.lineTo(-26 - flameLength, 0);
+  context.lineTo(-26, 3.2);
+  context.closePath();
+  context.fill();
 
   const engineGlow = context.createRadialGradient(-37, 0, 1, -37, 0, 46);
-  engineGlow.addColorStop(0, "rgba(255, 171, 255, 0.38)");
+  engineGlow.addColorStop(0, `rgba(255, 171, 255, ${0.22 + enginePulse * 0.2})`);
   engineGlow.addColorStop(1, "rgba(133, 100, 255, 0)");
   context.fillStyle = engineGlow;
   context.beginPath();
@@ -442,12 +532,13 @@ function drawShip() {
 }
 
 function drawScene(time, delta) {
+  updatePlayer(delta);
   drawBackground(time);
   drawDistantGalaxy(time);
   drawShootingStar(time);
   drawPlanets(time);
   drawBlackHole(time);
-  drawShip();
+  drawShip(time);
 
   if (!reducedMotion.matches) {
     stars.forEach((star) => {
@@ -458,10 +549,32 @@ function drawScene(time, delta) {
 }
 
 function animate(time) {
-  const delta = Math.min(time - lastFrameTime, 40);
+  animationFrame = 0;
+  const delta = lastFrameTime ? Math.min(time - lastFrameTime, 40) : 16.67;
   lastFrameTime = time;
   drawScene(time, delta);
-  animationFrame = window.requestAnimationFrame(animate);
+  const input = getFlightInput();
+  if (!reducedMotion.matches || input.x || input.y || isPlayerMoving()) {
+    animationFrame = window.requestAnimationFrame(animate);
+  }
+}
+
+function startAnimation() {
+  if (!animationFrame && !document.hidden) {
+    lastFrameTime = 0;
+    animationFrame = window.requestAnimationFrame(animate);
+  }
+}
+
+function clearFlightInput() {
+  pressedKeys.clear();
+  pressedControls.clear();
+  document.querySelectorAll(".touch-control").forEach((control) => {
+    control.classList.remove("is-active");
+  });
+  player.velocityX = 0;
+  player.velocityY = 0;
+  player.bank = 0;
 }
 
 function formatSector(sector) {
@@ -469,6 +582,7 @@ function formatSector(sector) {
 }
 
 function showMenu() {
+  clearFlightInput();
   menuScreen.hidden = false;
   missionScreen.hidden = true;
   systemStatus.textContent = "FLIGHT SYSTEMS ONLINE";
@@ -618,8 +732,48 @@ levelGrid.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !howToPlayDialog.open && !levelSelectDialog.open) {
     showMenu();
+    return;
+  }
+  if (missionScreen.hidden || howToPlayDialog.open || levelSelectDialog.open) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s"].includes(key)) {
+    event.preventDefault();
+    pressedKeys.add(key);
+    startAnimation();
   }
 });
+
+document.addEventListener("keyup", (event) => {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+document.querySelectorAll(".touch-control").forEach((control) => {
+  const direction = control.dataset.flightControl;
+  const releaseControl = (event) => {
+    event.preventDefault();
+    pressedControls.delete(direction);
+    control.classList.remove("is-active");
+  };
+
+  control.addEventListener("pointerdown", (event) => {
+    if (missionScreen.hidden) {
+      return;
+    }
+    event.preventDefault();
+    control.setPointerCapture(event.pointerId);
+    pressedControls.add(direction);
+    control.classList.add("is-active");
+    startAnimation();
+  });
+  control.addEventListener("pointerup", releaseControl);
+  control.addEventListener("pointercancel", releaseControl);
+  control.addEventListener("lostpointercapture", releaseControl);
+});
+
+window.addEventListener("blur", clearFlightInput);
 
 renderLevelOptions();
 
@@ -630,7 +784,7 @@ window.addEventListener("resize", resizeCanvas);
 if (reducedMotion.matches) {
   resizeCanvas();
 } else {
-  animationFrame = window.requestAnimationFrame(animate);
+  startAnimation();
 }
 
 reducedMotion.addEventListener("change", () => {
@@ -638,9 +792,11 @@ reducedMotion.addEventListener("change", () => {
   animationFrame = 0;
   if (reducedMotion.matches) {
     resizeCanvas();
+    if (getFlightInput().x || getFlightInput().y || isPlayerMoving()) {
+      startAnimation();
+    }
   } else if (!document.hidden) {
-    lastFrameTime = 0;
-    animationFrame = window.requestAnimationFrame(animate);
+    startAnimation();
   }
 });
 
@@ -648,8 +804,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     window.cancelAnimationFrame(animationFrame);
     animationFrame = 0;
-  } else if (!reducedMotion.matches && !animationFrame) {
-    lastFrameTime = 0;
-    animationFrame = window.requestAnimationFrame(animate);
+    clearFlightInput();
+  } else if (!reducedMotion.matches || getFlightInput().x || getFlightInput().y || isPlayerMoving()) {
+    startAnimation();
   }
 });

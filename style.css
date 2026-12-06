@@ -534,6 +534,17 @@ h1 span {
   backdrop-filter: blur(14px);
 }
 
+.mission-screen {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 66px 28px;
+  text-align: left;
+}
+
+.mission-card {
+  text-align: left;
+}
+
 .mission-card .eyebrow {
   margin-bottom: 13px;
 }
@@ -725,6 +736,10 @@ h1 span {
     padding: 62px 16px 50px;
   }
 
+  .mission-screen {
+    padding: 62px 16px 118px;
+  }
+
   .menu-title {
     font-size: clamp(39px, 11vw, 58px);
   }
@@ -786,5 +801,73 @@ h1 span {
 
   .page-note {
     padding-bottom: 12px;
+  }
+}
+
+.touch-controls {
+  position: absolute;
+  z-index: 3;
+  bottom: 18px;
+  left: 50%;
+  display: none;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(2, 48px);
+  gap: 5px;
+  transform: translateX(-50%);
+}
+
+.touch-control {
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(205 194 255 / 42%);
+  border-radius: 6px;
+  background: rgb(13 14 34 / 72%);
+  color: #eeeaff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  user-select: none;
+  backdrop-filter: blur(8px);
+}
+
+.touch-control:hover,
+.touch-control.is-active,
+.touch-control:active {
+  border-color: #b7a0ff;
+  background: rgb(114 83 186 / 67%);
+  box-shadow: 0 0 18px rgb(155 118 255 / 28%);
+}
+
+.touch-control:focus-visible {
+  outline: 2px solid #d5c9ff;
+  outline-offset: 2px;
+}
+
+.touch-control[data-flight-control="up"] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-control[data-flight-control="left"] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-control[data-flight-control="down"] {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-control[data-flight-control="right"] {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  .touch-controls {
+    display: grid;
   }
 }
