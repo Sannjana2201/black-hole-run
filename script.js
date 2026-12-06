@@ -2,6 +2,8 @@ const canvas = document.querySelector("#game-canvas");
 const canvasFrame = document.querySelector(".canvas-frame");
 const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const GRAVITY_RAMP_DURATION = 40000;
+const GRAVITY_ACCELERATION_FACTOR = 0.22;
 const menuScreen = document.querySelector("#menu-screen");
 const missionScreen = document.querySelector("#mission-screen");
 const systemStatus = document.querySelector("#system-status-text");
@@ -25,6 +27,7 @@ let nextShootingStarTime = 0;
 let shootingStar = null;
 let swipe = null;
 let swipeImpulse = null;
+let missionStartedAt = null;
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
@@ -339,9 +342,48 @@ function drawShootingStar(time) {
   context.restore();
 }
 
+function getBlackHolePosition() {
+  return { x: width * 0.71, y: height * 0.51 };
+}
+
+function getGravityProgress(time) {
+  if (missionStartedAt === null) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (time - missionStartedAt) / GRAVITY_RAMP_DURATION));
+}
+
+function getGravityFieldRadius(progress) {
+  return Math.min(width, height) * (0.9 + progress * 0.55);
+}
+
+function drawGravityField(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const { x, y } = getBlackHolePosition();
+  const progress = getGravityProgress(time);
+  const radius = getGravityFieldRadius(progress);
+
+  context.save();
+  context.translate(x, y);
+  context.rotate(reducedMotion.matches ? -0.2 : -0.2 + time * 0.000035);
+  context.scale(1, 0.72);
+  context.setLineDash([5, 12]);
+  context.lineDashOffset = reducedMotion.matches ? 0 : -time * 0.018;
+  context.strokeStyle = `rgba(150, 169, 255, ${0.08 + progress * 0.1})`;
+  context.lineWidth = Math.max(1, Math.min(width, height) * 0.002);
+  context.shadowColor = "#8b9cff";
+  context.shadowBlur = Math.min(width, height) * 0.025;
+  context.beginPath();
+  context.ellipse(0, 0, radius, radius, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
 function drawBlackHole(time) {
-  const centerX = width * 0.71;
-  const centerY = height * 0.51;
+  const { x: centerX, y: centerY } = getBlackHolePosition();
   const radius = Math.min(width, height) * 0.135;
   const pulse = reducedMotion.matches ? 0 : Math.sin(time / 1200) * 0.035;
   const rotation = reducedMotion.matches ? 0 : time * 0.00012;
@@ -497,7 +539,7 @@ function constrainPlayer() {
   player.y = Math.max(marginY, Math.min(1 - marginY, player.y));
 }
 
-function updatePlayer(delta) {
+function updatePlayer(delta, time) {
   if (!width || !height) {
     return;
   }
@@ -511,6 +553,32 @@ function updatePlayer(delta) {
 
   player.velocityX += (targetVelocityX - player.velocityX) * easing;
   player.velocityY += (targetVelocityY - player.velocityY) * easing;
+
+  if (missionStartedAt !== null) {
+    const blackHole = getBlackHolePosition();
+    const deltaX = blackHole.x - player.x * width;
+    const deltaY = blackHole.y - player.y * height;
+    const distance = Math.hypot(deltaX, deltaY);
+    const progress = getGravityProgress(time);
+    const fieldRadius = getGravityFieldRadius(progress);
+
+    if (distance > 0 && distance < fieldRadius) {
+      const falloff = 1 - distance / fieldRadius;
+      const acceleration =
+        Math.min(width, height) * GRAVITY_ACCELERATION_FACTOR * progress * falloff;
+      player.velocityX += ((deltaX / distance) * acceleration * seconds) / width;
+      player.velocityY += ((deltaY / distance) * acceleration * seconds) / height;
+    }
+
+    const velocityX = player.velocityX * width;
+    const velocityY = player.velocityY * height;
+    const velocity = Math.hypot(velocityX, velocityY);
+    if (velocity > speed) {
+      player.velocityX = (velocityX / velocity) * (speed / width);
+      player.velocityY = (velocityY / velocity) * (speed / height);
+    }
+  }
+
   player.x += player.velocityX * seconds;
   player.y += player.velocityY * seconds;
   player.bank += (input.x * -0.12 - player.bank) * easing;
@@ -607,9 +675,10 @@ function drawShip(time) {
 }
 
 function drawScene(time, delta) {
-  updatePlayer(delta);
+  updatePlayer(delta, time);
   drawBackground(time);
   drawDistantGalaxy(time);
+  drawGravityField(time);
   drawShootingStar(time);
   drawPlanets(time);
   drawBlackHole(time);
@@ -629,7 +698,7 @@ function animate(time) {
   lastFrameTime = time;
   drawScene(time, delta);
   const input = getFlightInput();
-  if (!reducedMotion.matches || input.x || input.y || isPlayerMoving()) {
+  if (!reducedMotion.matches || !missionScreen.hidden || input.x || input.y || isPlayerMoving()) {
     animationFrame = window.requestAnimationFrame(animate);
   }
 }
@@ -660,16 +729,22 @@ function formatSector(sector) {
 
 function showMenu() {
   clearFlightInput();
+  missionStartedAt = null;
   menuScreen.hidden = false;
   missionScreen.hidden = true;
   systemStatus.textContent = "FLIGHT SYSTEMS ONLINE";
+  if (reducedMotion.matches) {
+    drawScene(performance.now(), 0);
+  }
 }
 
 function launchMission() {
+  missionStartedAt = performance.now();
   menuScreen.hidden = true;
   missionScreen.hidden = false;
   missionSector.textContent = formatSector(selectedSector);
   systemStatus.textContent = "MISSION IN PROGRESS";
+  startAnimation();
 }
 
 function renderLevelOptions() {
