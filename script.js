@@ -1,12 +1,28 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const menuScreen = document.querySelector("#menu-screen");
+const missionScreen = document.querySelector("#mission-screen");
+const systemStatus = document.querySelector("#system-status-text");
+const missionSector = document.querySelector("#mission-sector");
+const selectedSectorLabel = document.querySelector("#selected-sector-label");
+const levelGrid = document.querySelector("#level-grid");
+const soundButton = document.querySelector("#sound-button");
+const soundLabel = document.querySelector("#sound-label");
+const soundIcon = document.querySelector("#sound-icon");
+const audioStatus = document.querySelector("#audio-status");
+const howToPlayDialog = document.querySelector("#how-to-play-dialog");
+const levelSelectDialog = document.querySelector("#level-select-dialog");
 
 let width = 0;
 let height = 0;
 let stars = [];
 let animationFrame = 0;
 let lastFrameTime = 0;
+let selectedSector = 1;
+let audioContext = null;
+let ambientOscillators = [];
+let soundEnabled = false;
 
 function createStars() {
   const count = Math.max(90, Math.round((width * height) / 3600));
@@ -202,6 +218,165 @@ function animate(time) {
   drawScene(time, delta);
   animationFrame = window.requestAnimationFrame(animate);
 }
+
+function formatSector(sector) {
+  return String(sector).padStart(2, "0");
+}
+
+function showMenu() {
+  menuScreen.hidden = false;
+  missionScreen.hidden = true;
+  systemStatus.textContent = "FLIGHT SYSTEMS ONLINE";
+}
+
+function launchMission() {
+  menuScreen.hidden = true;
+  missionScreen.hidden = false;
+  missionSector.textContent = formatSector(selectedSector);
+  systemStatus.textContent = "MISSION IN PROGRESS";
+}
+
+function renderLevelOptions() {
+  for (let sector = 1; sector <= 9; sector += 1) {
+    const option = document.createElement("button");
+    option.className = "level-option";
+    option.type = "button";
+    option.dataset.sector = String(sector);
+    option.textContent = formatSector(sector);
+    levelGrid.append(option);
+  }
+  updateSelectedSector();
+}
+
+function updateSelectedSector() {
+  selectedSectorLabel.textContent = formatSector(selectedSector);
+  levelGrid.querySelectorAll(".level-option").forEach((option) => {
+    const isSelected = Number(option.dataset.sector) === selectedSector;
+    option.classList.toggle("is-selected", isSelected);
+    option.setAttribute("aria-pressed", String(isSelected));
+  });
+}
+
+function setSoundButtonState(isEnabled) {
+  soundEnabled = isEnabled;
+  soundButton.setAttribute("aria-pressed", String(isEnabled));
+  soundLabel.textContent = isEnabled ? "SOUND ON" : "SOUND OFF";
+  soundIcon.textContent = isEnabled ? "♫" : "♪";
+}
+
+async function toggleSound() {
+  soundButton.disabled = true;
+  audioStatus.textContent = "";
+
+  if (soundEnabled) {
+    const activeContext = audioContext;
+    ambientOscillators.forEach((oscillator) => oscillator.stop());
+    ambientOscillators = [];
+    audioContext = null;
+    setSoundButtonState(false);
+    if (activeContext) {
+      try {
+        await activeContext.close();
+      } catch (error) {
+        audioStatus.textContent = `Unable to stop sound: ${error.message}`;
+      }
+    }
+    soundButton.disabled = false;
+    return;
+  }
+
+  const AudioContextConstructor = window.AudioContext;
+  if (!AudioContextConstructor) {
+    audioStatus.textContent = "Audio is not supported in this browser.";
+    soundButton.disabled = false;
+    return;
+  }
+
+  try {
+    const activeContext = new AudioContextConstructor();
+    audioContext = activeContext;
+    const volume = activeContext.createGain();
+    volume.gain.value = 0.006;
+    volume.connect(activeContext.destination);
+
+    const bass = activeContext.createOscillator();
+    bass.type = "sine";
+    bass.frequency.value = 55;
+    bass.connect(volume);
+    bass.start();
+    ambientOscillators.push(bass);
+
+    const overTone = activeContext.createOscillator();
+    overTone.type = "sine";
+    overTone.frequency.value = 82.41;
+    overTone.connect(volume);
+    overTone.start();
+    ambientOscillators.push(overTone);
+
+    await activeContext.resume();
+    setSoundButtonState(true);
+  } catch (error) {
+    let message = `Unable to enable sound: ${error.message}`;
+    if (audioContext) {
+      ambientOscillators.forEach((oscillator) => oscillator.stop());
+      ambientOscillators = [];
+      try {
+        await audioContext.close();
+      } catch (closeError) {
+        message += ` Audio cleanup failed: ${closeError.message}`;
+      }
+      audioContext = null;
+    }
+    audioStatus.textContent = message;
+    setSoundButtonState(false);
+  } finally {
+    soundButton.disabled = false;
+  }
+}
+
+document.querySelector("#play-button").addEventListener("click", launchMission);
+document.querySelector("#return-button").addEventListener("click", showMenu);
+document.querySelector("#home-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  showMenu();
+});
+document.querySelector("#how-to-play-button").addEventListener("click", () => {
+  howToPlayDialog.showModal();
+});
+document.querySelector("#level-select-button").addEventListener("click", () => {
+  levelSelectDialog.showModal();
+});
+soundButton.addEventListener("click", toggleSound);
+
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+
+for (const dialog of [howToPlayDialog, levelSelectDialog]) {
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+}
+
+levelGrid.addEventListener("click", (event) => {
+  const option = event.target.closest(".level-option");
+  if (!option) {
+    return;
+  }
+  selectedSector = Number(option.dataset.sector);
+  updateSelectedSector();
+  levelSelectDialog.close();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !howToPlayDialog.open && !levelSelectDialog.open) {
+    showMenu();
+  }
+});
+
+renderLevelOptions();
 
 const resizeObserver = new ResizeObserver(resizeCanvas);
 resizeObserver.observe(canvas);

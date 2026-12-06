@@ -15,28 +15,17 @@
   <body>
     <main class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Black Hole Run home">
+        <a class="brand" href="#" aria-label="Black Hole Run home" id="home-link">
           <span class="brand-mark" aria-hidden="true"></span>
           <span>BLACK HOLE <span class="brand-accent">RUN</span></span>
         </a>
         <div class="system-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>DEEP SPACE</span>
+          <span id="system-status-text">FLIGHT SYSTEMS ONLINE</span>
         </div>
       </header>
 
-      <section class="game-panel" aria-labelledby="game-title">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">THE LAST FRONTIER</p>
-            <h1 id="game-title">Into the unknown<span>.</span></h1>
-          </div>
-          <div class="sector-label">
-            <span class="sector-caption">CURRENT SECTOR</span>
-            <span class="sector-number">01 <span>/ 09</span></span>
-          </div>
-        </div>
-
+      <section class="game-stage" aria-label="Black Hole Run">
         <div class="canvas-frame">
           <canvas
             id="game-canvas"
@@ -51,18 +40,86 @@
             <span>EVENT HORIZON DETECTED</span>
           </div>
           <div class="coordinate-readout" aria-hidden="true">
-            <span>GALACTIC coordinates</span>
+            <span>GALACTIC COORDINATES</span>
             <span>12° 48′ 07″ N</span>
           </div>
-        </div>
 
-        <footer class="panel-footer">
-          <span class="footer-copy">A journey beyond the point of no return.</span>
-          <span class="footer-index"><span class="index-dot"></span> FLIGHT LOG <span>001</span></span>
-        </footer>
+          <section class="screen menu-screen" id="menu-screen" aria-labelledby="menu-title">
+            <p class="eyebrow">THE LAST FRONTIER</p>
+            <h1 class="menu-title" id="menu-title">BLACK HOLE <span>RUN</span></h1>
+            <p class="menu-subtitle">One ship. One horizon. No way back.</p>
+
+            <button class="button button-primary play-button" id="play-button" type="button">
+              <span class="button-icon" aria-hidden="true">▶</span>
+              <span>LAUNCH MISSION</span>
+            </button>
+
+            <div class="menu-actions" aria-label="Game options">
+              <button class="button button-secondary" id="how-to-play-button" type="button">
+                HOW TO PLAY
+              </button>
+              <button class="button button-secondary" id="level-select-button" type="button">
+                SELECT SECTOR <span class="button-value" id="selected-sector-label">01</span>
+              </button>
+              <button
+                class="button button-secondary sound-button"
+                id="sound-button"
+                type="button"
+                aria-pressed="false"
+              >
+                <span aria-hidden="true" id="sound-icon">♪</span>
+                <span id="sound-label">SOUND OFF</span>
+              </button>
+            </div>
+            <p class="menu-hint">CHOOSE YOUR COURSE. THE VOID IS WAITING.</p>
+          </section>
+
+          <section class="screen mission-screen" id="mission-screen" aria-labelledby="mission-title" hidden>
+            <div class="mission-card">
+              <p class="eyebrow">SECTOR <span id="mission-sector">01</span> / 09</p>
+              <h1 id="mission-title">Mission ready<span>.</span></h1>
+              <p class="mission-description">Your ship is approaching the event horizon.</p>
+              <button class="button button-secondary return-button" id="return-button" type="button">
+                RETURN TO MAIN MENU
+              </button>
+            </div>
+          </section>
+        </div>
       </section>
 
       <p class="page-note">MADE FOR THE FEARLESS <span>✦</span> EST. 2089</p>
+      <p class="audio-status" id="audio-status" role="status" aria-live="polite"></p>
     </main>
+
+    <dialog class="game-dialog" id="how-to-play-dialog" aria-labelledby="how-to-play-title">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">FLIGHT MANUAL</p>
+          <h2 id="how-to-play-title">How to play</h2>
+        </div>
+        <button class="dialog-close" type="button" aria-label="Close dialog" data-close-dialog>×</button>
+      </div>
+      <p class="dialog-intro">
+        Pick a sector, then launch to enter its flight scene. Your mission: survive the journey beyond the event horizon.
+      </p>
+      <ul class="instruction-list">
+        <li><span class="instruction-number">01</span> Choose a sector from the sector selector.</li>
+        <li><span class="instruction-number">02</span> Launch your mission to enter the flight scene.</li>
+        <li><span class="instruction-number">03</span> Toggle ambient sound whenever you like.</li>
+      </ul>
+      <p class="dialog-note">Flight controls arrive in a future mission phase.</p>
+    </dialog>
+
+    <dialog class="game-dialog level-dialog" id="level-select-dialog" aria-labelledby="level-select-title">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">CHART YOUR COURSE</p>
+          <h2 id="level-select-title">Select a sector</h2>
+        </div>
+        <button class="dialog-close" type="button" aria-label="Close dialog" data-close-dialog>×</button>
+      </div>
+      <p class="dialog-intro">Choose the sector for your next mission.</p>
+      <div class="level-grid" id="level-grid" aria-label="Available sectors"></div>
+    </dialog>
   </body>
 </html>
