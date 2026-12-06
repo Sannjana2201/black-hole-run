@@ -16,6 +16,17 @@ const soundIcon = document.querySelector("#sound-icon");
 const audioStatus = document.querySelector("#audio-status");
 const howToPlayDialog = document.querySelector("#how-to-play-dialog");
 const levelSelectDialog = document.querySelector("#level-select-dialog");
+const integrityMeter = document.querySelector("#integrity-meter");
+const integrityFill = document.querySelector("#integrity-fill");
+const integrityValue = document.querySelector("#integrity-value");
+const gravityMeter = document.querySelector("#gravity-meter");
+const gravityFill = document.querySelector("#gravity-fill");
+const gravityLevel = document.querySelector("#gravity-level");
+const missionAlert = document.querySelector("#mission-alert");
+const missionResult = document.querySelector("#mission-result");
+const resultEyebrow = document.querySelector("#result-eyebrow");
+const resultTitle = document.querySelector("#result-title");
+const resultDescription = document.querySelector("#result-description");
 
 let width = 0;
 let height = 0;
@@ -28,11 +39,14 @@ let shootingStar = null;
 let swipe = null;
 let swipeImpulse = null;
 let missionStartedAt = null;
+let missionEndedAt = null;
+let missionState = "ready";
+let integrity = 100;
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
   x: 0.25,
-  y: 0.65,
+  y: 0.72,
   velocityX: 0,
   velocityY: 0,
   bank: 0,
@@ -350,11 +364,95 @@ function getGravityProgress(time) {
   if (missionStartedAt === null) {
     return 0;
   }
-  return Math.min(1, Math.max(0, (time - missionStartedAt) / GRAVITY_RAMP_DURATION));
+  const endTime = missionEndedAt === null ? time : missionEndedAt;
+  return Math.min(1, Math.max(0, (endTime - missionStartedAt) / GRAVITY_RAMP_DURATION));
 }
 
 function getGravityFieldRadius(progress) {
   return Math.min(width, height) * (0.9 + progress * 0.55);
+}
+
+function updateMissionHud(progress, inDanger) {
+  const integrityPercent = Math.round(integrity);
+  const gravityPercent = Math.round(progress * 100);
+  const level = progress < 0.34 ? "LOW" : progress < 0.67 ? "RISING" : "HIGH";
+  let warning = "";
+  if (inDanger) {
+    warning = "GRAVITY CRITICAL — STEER AWAY";
+  } else if (integrityPercent <= 25) {
+    warning = "HULL CRITICAL — REACH THE SAFE ZONE";
+  } else if (progress >= 0.67) {
+    warning = "GRAVITY FIELD INTENSIFYING";
+  }
+
+  integrityFill.style.width = `${integrityPercent}%`;
+  integrityValue.textContent = `${integrityPercent}%`;
+  integrityMeter.setAttribute("aria-valuenow", String(integrityPercent));
+  integrityMeter.classList.toggle("is-critical", integrityPercent <= 30);
+
+  gravityFill.style.width = `${gravityPercent}%`;
+  gravityLevel.textContent = level;
+  gravityMeter.setAttribute("aria-valuenow", String(gravityPercent));
+  missionScreen.dataset.gravityLevel = level.toLowerCase();
+  missionScreen.classList.toggle("in-danger", inDanger);
+
+  missionAlert.hidden = !warning;
+  missionAlert.classList.toggle("is-danger", inDanger);
+  if (missionAlert.textContent !== warning) {
+    missionAlert.textContent = warning;
+  }
+}
+
+function finishMission(succeeded, time) {
+  missionState = succeeded ? "complete" : "failed";
+  missionEndedAt = time;
+  clearFlightInput();
+  missionScreen.classList.remove("in-danger");
+  missionAlert.hidden = true;
+  missionResult.classList.toggle("is-success", succeeded);
+  resultEyebrow.textContent = succeeded ? "SAFE ZONE REACHED" : "HULL INTEGRITY LOST";
+  resultTitle.textContent = succeeded ? "You made it out." : "Mission failed.";
+  resultDescription.textContent = succeeded
+    ? "Your ship reached the safe destination."
+    : "The black hole overwhelmed your ship. Try a different route.";
+  systemStatus.textContent = succeeded ? "SAFE ZONE REACHED" : "MISSION FAILED";
+  missionResult.hidden = false;
+}
+
+function updateSurvival(delta, time) {
+  if (missionState !== "active") {
+    return false;
+  }
+
+  const seconds = delta / 1000;
+  const hole = getBlackHolePosition();
+  const destination = getSafeDestination();
+  const playerX = player.x * width;
+  const playerY = player.y * height;
+  const minDimension = Math.min(width, height);
+  const distanceToHole = Math.hypot(hole.x - playerX, hole.y - playerY);
+  const distanceToDestination = Math.hypot(destination.x - playerX, destination.y - playerY);
+  const inDanger = distanceToHole < minDimension * 0.36;
+
+  if (distanceToDestination < minDimension * 0.075) {
+    updateMissionHud(getGravityProgress(time), false);
+    finishMission(true, time);
+    return true;
+  }
+
+  if (inDanger) {
+    const danger = 1 - distanceToHole / (minDimension * 0.36);
+    integrity = Math.max(0, integrity - seconds * (9 + danger * 27));
+  } else {
+    integrity = Math.min(100, integrity + seconds * 5);
+  }
+
+  updateMissionHud(getGravityProgress(time), inDanger);
+  if (integrity === 0) {
+    finishMission(false, time);
+    return true;
+  }
+  return false;
 }
 
 function drawGravityField(time) {
@@ -379,6 +477,65 @@ function drawGravityField(time) {
   context.beginPath();
   context.ellipse(0, 0, radius, radius, 0, 0, Math.PI * 2);
   context.stroke();
+  context.restore();
+}
+
+function getSafeDestination() {
+  return { x: width * 0.9, y: height * 0.72 };
+}
+
+function drawSafeDestination(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const destination = getSafeDestination();
+  const radius = Math.min(width, height) * 0.055;
+  const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 450) + 1) * 0.08;
+
+  context.save();
+  context.translate(destination.x, destination.y);
+  context.rotate(reducedMotion.matches ? 0 : time * 0.00015);
+
+  const glow = context.createRadialGradient(0, 0, 0, 0, 0, radius * 2.4);
+  glow.addColorStop(0, "rgba(151, 255, 234, 0.27)");
+  glow.addColorStop(0.35, "rgba(72, 230, 207, 0.12)");
+  glow.addColorStop(1, "rgba(72, 230, 207, 0)");
+  context.fillStyle = glow;
+  context.beginPath();
+  context.arc(0, 0, radius * 2.4, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "rgba(130, 255, 229, 0.78)";
+  context.lineWidth = Math.max(1.2, radius * 0.045);
+  context.shadowColor = "#62f2d5";
+  context.shadowBlur = radius * 0.55;
+  context.beginPath();
+  context.arc(0, 0, radius * (1.25 + pulse), 0, Math.PI * 2);
+  context.stroke();
+
+  context.setLineDash([2, 5]);
+  context.lineWidth = Math.max(1, radius * 0.025);
+  context.beginPath();
+  context.arc(0, 0, radius * 1.8, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.fillStyle = "#baffef";
+  context.beginPath();
+  context.moveTo(0, -radius * 0.48);
+  context.lineTo(radius * 0.4, 0);
+  context.lineTo(0, radius * 0.48);
+  context.lineTo(-radius * 0.4, 0);
+  context.closePath();
+  context.fill();
+
+  context.rotate(reducedMotion.matches ? 0 : -time * 0.00015);
+  context.shadowBlur = 0;
+  context.fillStyle = "rgba(185, 255, 242, 0.9)";
+  context.font = "9px Consolas, 'Courier New', monospace";
+  context.textAlign = "center";
+  context.fillText("SAFE ZONE", 0, radius * 2.45);
   context.restore();
 }
 
@@ -540,7 +697,7 @@ function constrainPlayer() {
 }
 
 function updatePlayer(delta, time) {
-  if (!width || !height) {
+  if (!width || !height || (missionStartedAt !== null && missionState !== "active")) {
     return;
   }
 
@@ -588,6 +745,9 @@ function updatePlayer(delta, time) {
   if (!input.x && Math.abs(player.velocityX) < 0.0005) player.velocityX = 0;
   if (!input.y && Math.abs(player.velocityY) < 0.0005) player.velocityY = 0;
   constrainPlayer();
+  if (missionState === "active") {
+    updateSurvival(delta, time);
+  }
 }
 
 function drawShip(time) {
@@ -679,6 +839,7 @@ function drawScene(time, delta) {
   drawBackground(time);
   drawDistantGalaxy(time);
   drawGravityField(time);
+  drawSafeDestination(time);
   drawShootingStar(time);
   drawPlanets(time);
   drawBlackHole(time);
@@ -730,6 +891,11 @@ function formatSector(sector) {
 function showMenu() {
   clearFlightInput();
   missionStartedAt = null;
+  missionEndedAt = null;
+  missionState = "ready";
+  integrity = 100;
+  updateMissionHud(0, false);
+  missionResult.hidden = true;
   menuScreen.hidden = false;
   missionScreen.hidden = true;
   systemStatus.textContent = "FLIGHT SYSTEMS ONLINE";
@@ -738,13 +904,27 @@ function showMenu() {
   }
 }
 
-function launchMission() {
+function startMission() {
+  clearFlightInput();
+  player.x = 0.25;
+  player.y = 0.72;
+  player.facing = 1;
+  integrity = 100;
   missionStartedAt = performance.now();
+  missionEndedAt = null;
+  missionState = "active";
+  missionResult.hidden = true;
+  missionScreen.classList.remove("in-danger");
+  updateMissionHud(0, false);
   menuScreen.hidden = true;
   missionScreen.hidden = false;
   missionSector.textContent = formatSector(selectedSector);
   systemStatus.textContent = "MISSION IN PROGRESS";
   startAnimation();
+}
+
+function launchMission() {
+  startMission();
 }
 
 function renderLevelOptions() {
@@ -847,6 +1027,8 @@ async function toggleSound() {
 
 document.querySelector("#play-button").addEventListener("click", launchMission);
 document.querySelector("#return-button").addEventListener("click", showMenu);
+document.querySelector("#retry-button").addEventListener("click", startMission);
+document.querySelector("#result-menu-button").addEventListener("click", showMenu);
 document.querySelector("#home-link").addEventListener("click", (event) => {
   event.preventDefault();
   showMenu();
