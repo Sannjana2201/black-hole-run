@@ -12,6 +12,8 @@ const STAR_PICKUP_COUNT = 5;
 const OBSTACLE_HIT_DAMAGE = 18;
 const OBSTACLE_IMPACT_DURATION = 900;
 const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
+const LEVEL_TWO_GATE_X_POSITIONS = [0.5, 0.8];
+const LEVEL_TWO_GATE_GAP_HALF_HEIGHT = 0.14;
 const DEFAULT_MISSION_DESCRIPTION =
   "Dodge asteroids, collect stars and checkpoints, avoid the black hole, and reach the glowing exit portal.";
 const DEFAULT_LEVEL_CONFIG = Object.freeze({
@@ -20,6 +22,7 @@ const DEFAULT_LEVEL_CONFIG = Object.freeze({
   missionTimeLimitSeconds: MISSION_TIME_LIMIT_SECONDS,
   obstacleCount: null,
   obstacleSpeedMultiplier: 1,
+  shiftingGates: false,
   description: DEFAULT_MISSION_DESCRIPTION,
 });
 const LEVEL_CONFIGS = Object.freeze({
@@ -31,6 +34,16 @@ const LEVEL_CONFIGS = Object.freeze({
     obstacleSpeedMultiplier: 0.65,
     description:
       "Beginner flight: steer past four slow rocks and follow the bright cyan exit portal. Gravity grows gently.",
+  }),
+  2: Object.freeze({
+    gravityRampDuration: 28000,
+    gravityAccelerationFactor: 0.34,
+    missionTimeLimitSeconds: 45,
+    obstacleCount: 9,
+    obstacleSpeedMultiplier: 1.2,
+    shiftingGates: true,
+    description:
+      "Pass two shifting gates, dodge faster rocks, and reach the exit before gravity peaks.",
   }),
 });
 const OBSTACLE_PALETTES = {
@@ -100,6 +113,7 @@ let missionTimeRemaining = MISSION_TIME_LIMIT_SECONDS * 1000;
 let missionState = "ready";
 let integrity = 100;
 let obstacles = [];
+let shiftingGates = [];
 let obstacleImpactUntil = 0;
 let collectibles = [];
 let checkpoints = [];
@@ -451,7 +465,7 @@ function updateMissionHud(progress, inDanger, hasImpact = false) {
   if (inDanger) {
     warning = "GRAVITY CRITICAL — STEER AWAY";
   } else if (hasImpact) {
-    warning = "OBSTACLE IMPACT — HULL DAMAGED";
+    warning = "HAZARD IMPACT — HULL DAMAGED";
   } else if (integrityPercent <= 25) {
     warning = "HULL CRITICAL — REACH THE EXIT PORTAL";
   } else if (progress >= 0.67) {
@@ -609,12 +623,21 @@ function createObstacles() {
           Math.hypot((x - checkpoint.x) * width, (y - checkpoint.y) * height) >
           minDimension * 0.12 + radius,
       );
+      const clearShiftingGates = shiftingGates.every(
+        (gate) => Math.abs(x - gate.x) * width > minDimension * 0.12 + radius,
+      );
       const clearOtherObstacles = placed.every(
         (other) =>
           Math.hypot((x - other.x) * width, (y - other.y) * height) >
           minDimension * 0.09 + radius,
       );
-      if (clearStart && clearDestination && clearCheckpoints && clearOtherObstacles) {
+      if (
+        clearStart &&
+        clearDestination &&
+        clearCheckpoints &&
+        clearShiftingGates &&
+        clearOtherObstacles
+      ) {
         break;
       }
     }
@@ -649,6 +672,24 @@ function createObstacles() {
     });
   }
   obstacles = placed;
+}
+
+function createShiftingGates() {
+  if (!getLevelConfig().shiftingGates) {
+    return [];
+  }
+
+  return LEVEL_TWO_GATE_X_POSITIONS.map((x, index) => ({
+    x,
+    phase: index * 2.1,
+    touching: false,
+  }));
+}
+
+function getShiftingGateGapCenter(gate, time) {
+  const endTime = missionEndedAt === null ? time : missionEndedAt;
+  const elapsed = Math.max(0, endTime - missionStartedAt);
+  return 0.66 + Math.sin(elapsed / 4800 + gate.phase) * 0.13;
 }
 
 function createStarPickups() {
@@ -923,6 +964,27 @@ function updateObstacles(delta, time) {
   });
 }
 
+function updateShiftingGates(time) {
+  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const shipHalfWidth = (36 * scale + 8) / width;
+  const shipHalfHeight = (20 * scale + 8) / height;
+  const gateHalfWidth = (Math.min(width, height) * 0.012) / width;
+
+  shiftingGates.forEach((gate) => {
+    const gapCenter = getShiftingGateGapCenter(gate, time);
+    const overlapsGate = Math.abs(player.x - gate.x) <= gateHalfWidth + shipHalfWidth;
+    const outsideOpening =
+      Math.abs(player.y - gapCenter) > LEVEL_TWO_GATE_GAP_HALF_HEIGHT - shipHalfHeight;
+    const colliding = overlapsGate && outsideOpening;
+
+    if (colliding && !gate.touching) {
+      integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
+      obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
+    }
+    gate.touching = colliding;
+  });
+}
+
 function drawGravityField(time) {
   if (missionStartedAt === null) {
     return;
@@ -1013,6 +1075,74 @@ function drawSafeDestination(time) {
   context.textAlign = "center";
   context.fillText("EXIT PORTAL", 0, radius * 2.5);
   context.restore();
+}
+
+function drawShiftingGates(time) {
+  if (!shiftingGates.length) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  const gapHalfHeight = height * LEVEL_TWO_GATE_GAP_HALF_HEIGHT;
+  const railWidth = Math.max(6, minDimension * 0.022);
+  const bracketHalfWidth = minDimension * 0.04;
+
+  shiftingGates.forEach((gate, index) => {
+    const x = gate.x * width;
+    const gapCenter = getShiftingGateGapCenter(gate, time) * height;
+    const gapTop = gapCenter - gapHalfHeight;
+    const gapBottom = gapCenter + gapHalfHeight;
+
+    context.save();
+    context.lineCap = "round";
+    context.shadowColor = "#ffad73";
+    context.shadowBlur = minDimension * 0.035;
+    context.strokeStyle = "rgba(255, 146, 111, 0.28)";
+    context.lineWidth = railWidth;
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, gapTop);
+    context.moveTo(x, gapBottom);
+    context.lineTo(x, height);
+    context.stroke();
+
+    context.shadowBlur = minDimension * 0.018;
+    context.strokeStyle = "rgba(255, 190, 133, 0.92)";
+    context.lineWidth = Math.max(1.5, minDimension * 0.005);
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, gapTop);
+    context.moveTo(x, gapBottom);
+    context.lineTo(x, height);
+    context.stroke();
+
+    context.shadowColor = "#8fffea";
+    context.shadowBlur = minDimension * 0.025;
+    context.strokeStyle = "rgba(143, 255, 234, 0.92)";
+    context.lineWidth = Math.max(1.5, minDimension * 0.005);
+    context.beginPath();
+    context.moveTo(x - bracketHalfWidth, gapTop);
+    context.lineTo(x + bracketHalfWidth, gapTop);
+    context.moveTo(x - bracketHalfWidth, gapBottom);
+    context.lineTo(x + bracketHalfWidth, gapBottom);
+    context.stroke();
+
+    context.setLineDash([5, 9]);
+    context.strokeStyle = "rgba(143, 255, 234, 0.25)";
+    context.lineWidth = Math.max(1, minDimension * 0.003);
+    context.beginPath();
+    context.moveTo(x, gapTop + minDimension * 0.02);
+    context.lineTo(x, gapBottom - minDimension * 0.02);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(212, 255, 246, 0.9)";
+    context.font = `${Math.max(7, minDimension * 0.025)}px Consolas, 'Courier New', monospace`;
+    context.textAlign = "center";
+    context.fillText(`GATE ${index + 1}`, x, gapTop - minDimension * 0.025);
+    context.restore();
+  });
 }
 
 function drawObstacles(time) {
@@ -1411,6 +1541,7 @@ function updatePlayer(delta, time) {
   constrainPlayer();
   if (missionState === "active") {
     updateObstacles(delta, time);
+    updateShiftingGates(time);
     updateScoring(delta, time);
     missionTimeRemaining = Math.max(0, missionTimeRemaining - delta);
     updateMissionTimer();
@@ -1514,6 +1645,7 @@ function drawScene(time, delta) {
   drawDistantGalaxy(time);
   drawGravityField(time);
   drawSafeDestination(time);
+  drawShiftingGates(time);
   drawShootingStar(time);
   drawPlanets(time);
   drawObstacles(time);
@@ -1572,6 +1704,7 @@ function showMenu() {
   missionState = "ready";
   integrity = 100;
   obstacles = [];
+  shiftingGates = [];
   obstacleImpactUntil = 0;
   collectibles = [];
   checkpoints = [];
@@ -1613,9 +1746,11 @@ function startMission() {
   missionScreen.classList.remove("has-impact");
   menuScreen.hidden = true;
   missionScreen.hidden = false;
+  missionScreen.dataset.sector = String(selectedSector);
   missionSector.textContent = formatSector(selectedSector);
   missionDescription.textContent = getLevelConfig().description;
   checkpoints = createCheckpoints();
+  shiftingGates = createShiftingGates();
   createObstacles();
   collectibles = createStarPickups();
   scoreToast.hidden = true;
@@ -1638,12 +1773,16 @@ function renderLevelOptions() {
     const number = document.createElement("span");
     number.textContent = formatSector(sector);
     option.append(number);
-    if (sector === 1) {
-      const beginnerLabel = document.createElement("span");
-      beginnerLabel.className = "level-badge";
-      beginnerLabel.textContent = "BEGINNER";
-      option.append(beginnerLabel);
-      option.setAttribute("aria-label", "Sector 01 - Beginner");
+    const levelLabel = sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : "";
+    if (levelLabel) {
+      const levelBadge = document.createElement("span");
+      levelBadge.className = "level-badge";
+      if (sector === 2) {
+        levelBadge.classList.add("is-challenge");
+      }
+      levelBadge.textContent = levelLabel;
+      option.append(levelBadge);
+      option.setAttribute("aria-label", `Sector ${formatSector(sector)} - ${levelLabel}`);
     }
     levelGrid.append(option);
   }

@@ -701,6 +701,10 @@ h1 span {
   letter-spacing: 0.12em;
 }
 
+.level-badge.is-challenge {
+  color: #ffb98a;
+}
+
 .level-option:hover {
   border-color: #a68aff;
   background: rgb(72 53 119 / 65%);
@@ -1243,5 +1247,22 @@ h1 span {
 
   .destination-copy {
     margin-bottom: 8px;
+  }
+}
+
+.mission-screen[data-sector="2"] .mission-card {
+  width: min(100%, 360px);
+  padding: 22px;
+}
+
+@media (max-width: 600px) {
+  .mission-screen[data-sector="2"] .mission-card {
+    padding: 14px;
+  }
+
+  .mission-screen[data-sector="2"] .mission-description {
+    margin: 6px 0 8px;
+    font-size: 11px;
+    line-height: 1.3;
   }
 }
