@@ -71,6 +71,10 @@
                 <span id="sound-label">SOUND OFF</span>
               </button>
             </div>
+            <p class="best-score-readout">
+              BEST SCORE <strong id="best-score-value">000000</strong>
+            </p>
+            <p class="progress-status" id="progress-status" role="status" aria-live="polite" hidden></p>
             <p class="menu-hint">CHOOSE YOUR COURSE. THE VOID IS WAITING.</p>
           </section>
 
@@ -187,7 +191,9 @@
           >
             <p class="eyebrow">MISSION COMPLETE</p>
             <h2 id="victory-title">Victory!</h2>
-            <p class="mission-result-description">Your ship reached the glowing exit portal.</p>
+            <p class="mission-result-description" id="victory-description">
+              Your ship reached the glowing exit portal.
+            </p>
             <div class="result-stats" role="group" aria-label="Victory results">
               <div>
                 <span>FINAL SCORE</span>
@@ -284,6 +290,7 @@
         <li><span class="instruction-number">05</span> Avoid rocks and closed gates; impacts damage your hull.</li>
         <li><span class="instruction-number">06</span> Reach the glowing cyan exit portal before the countdown expires.</li>
         <li><span class="instruction-number">07</span> Pause anytime to resume, restart, or return to the main menu.</li>
+        <li><span class="instruction-number">08</span> Complete Level 1 to unlock Level 2. Your unlock and best score are saved in this browser.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>
@@ -296,7 +303,9 @@
         </div>
         <button class="dialog-close" type="button" aria-label="Close dialog" data-close-dialog>×</button>
       </div>
-      <p class="dialog-intro">Choose the sector for your next mission.</p>
+      <p class="dialog-intro">
+        Level 1 is available now. Complete it to unlock Level 2; additional levels are coming soon.
+      </p>
       <div class="level-grid" id="level-grid" aria-label="Available sectors"></div>
     </dialog>
   </body>

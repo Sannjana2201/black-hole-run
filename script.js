@@ -8,6 +8,8 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
 const MISSION_TIME_LIMIT_SECONDS = 60;
+const MAX_UNLOCKED_LEVEL = 2;
+const PROGRESS_STORAGE_KEY = "black-hole-run-progress-v1";
 const SURVIVAL_POINTS_PER_SECOND = 10;
 const STAR_PICKUP_POINTS = 100;
 const CRYSTAL_PICKUP_POINTS = 200;
@@ -109,6 +111,7 @@ const gravityFill = document.querySelector("#gravity-fill");
 const gravityLevel = document.querySelector("#gravity-level");
 const missionAlert = document.querySelector("#mission-alert");
 const victoryScreen = document.querySelector("#victory-screen");
+const victoryDescription = document.querySelector("#victory-description");
 const victoryScore = document.querySelector("#victory-score");
 const victoryLevel = document.querySelector("#victory-level");
 const victorySurvivalTime = document.querySelector("#victory-survival-time");
@@ -119,6 +122,8 @@ const gameOverScore = document.querySelector("#game-over-score");
 const gameOverLevel = document.querySelector("#game-over-level");
 const gameOverSurvivalTime = document.querySelector("#game-over-survival-time");
 const gameOverPlayAgain = document.querySelector("#game-over-play-again");
+const bestScoreValue = document.querySelector("#best-score-value");
+const progressStatus = document.querySelector("#progress-status");
 const scoreValue = document.querySelector("#score-value");
 const crystalProgress = document.querySelector("#crystal-progress");
 const powerupStatus = document.querySelector("#powerup-status");
@@ -172,6 +177,8 @@ const player = {
   facing: 1,
 };
 let selectedSector = 1;
+let unlockedLevel = 1;
+let bestScore = 0;
 let audioContext = null;
 let ambientOscillators = [];
 let soundEnabled = false;
@@ -540,6 +547,75 @@ function formatScore(score) {
   return String(score).padStart(6, "0");
 }
 
+function showProgressMessage(message) {
+  progressStatus.textContent = message;
+  progressStatus.hidden = !message;
+}
+
+function updateBestScore() {
+  bestScoreValue.textContent = formatScore(bestScore);
+}
+
+function loadProgress() {
+  try {
+    const storedProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (storedProgress === null) {
+      updateBestScore();
+      return;
+    }
+
+    const progress = JSON.parse(storedProgress);
+    if (
+      !progress ||
+      typeof progress !== "object" ||
+      Array.isArray(progress) ||
+      !Number.isInteger(progress.unlockedLevel) ||
+      progress.unlockedLevel < 1 ||
+      progress.unlockedLevel > MAX_UNLOCKED_LEVEL ||
+      !Number.isSafeInteger(progress.bestScore) ||
+      progress.bestScore < 0
+    ) {
+      throw new TypeError("Saved progress has an invalid format.");
+    }
+
+    unlockedLevel = progress.unlockedLevel;
+    bestScore = progress.bestScore;
+  } catch (error) {
+    showProgressMessage(`Saved progress could not be loaded: ${error.message}`);
+  }
+  updateBestScore();
+}
+
+function saveProgress() {
+  try {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({ unlockedLevel, bestScore }),
+    );
+    showProgressMessage("");
+  } catch (error) {
+    showProgressMessage(`Progress could not be saved: ${error.message}`);
+  }
+}
+
+function recordMissionProgress(succeeded) {
+  let changed = false;
+  if (missionScore > bestScore) {
+    bestScore = missionScore;
+    changed = true;
+  }
+  if (succeeded && selectedSector === 1 && unlockedLevel < MAX_UNLOCKED_LEVEL) {
+    unlockedLevel = MAX_UNLOCKED_LEVEL;
+    changed = true;
+  }
+
+  updateBestScore();
+  updateSelectedSector();
+  if (changed) {
+    saveProgress();
+  }
+}
+
 function formatSurvivalTime(milliseconds) {
   const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1000);
   const minutes = Math.floor(totalSeconds / 60);
@@ -653,6 +729,7 @@ function createCollectionEffect(item, time) {
 function finishMission(succeeded, time, reason = "hull") {
   missionState = succeeded ? "complete" : "failed";
   missionEndedAt = time;
+  recordMissionProgress(succeeded);
   playMissionResultSound(succeeded);
   clearFlightInput();
   missionScreen.classList.remove("in-danger");
@@ -660,6 +737,10 @@ function finishMission(succeeded, time, reason = "hull") {
   missionAlert.hidden = true;
   const survivalTime = formatSurvivalTime(time - missionStartedAt);
   if (succeeded) {
+    victoryDescription.textContent =
+      selectedSector === 1
+        ? "Level 2 is unlocked. Select it from the main menu to continue."
+        : "Your ship reached the glowing exit portal.";
     victoryScore.textContent = formatScore(missionScore);
     victoryLevel.textContent = formatSector(selectedSector);
     victorySurvivalTime.textContent = survivalTime;
@@ -2180,6 +2261,13 @@ function showMenu() {
 }
 
 function startMission() {
+  if (selectedSector > unlockedLevel) {
+    showProgressMessage(
+      `Level ${formatSector(selectedSector)} is locked. Complete Level ${formatSector(unlockedLevel)} to unlock it.`,
+    );
+    return;
+  }
+
   clearFlightInput();
   pausedDuration = 0;
   pauseStartedAt = null;
@@ -2239,16 +2327,13 @@ function renderLevelOptions() {
     number.textContent = formatSector(sector);
     option.append(number);
     const levelLabel = sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : "";
-    if (levelLabel) {
-      const levelBadge = document.createElement("span");
-      levelBadge.className = "level-badge";
-      if (sector === 2) {
-        levelBadge.classList.add("is-challenge");
-      }
-      levelBadge.textContent = levelLabel;
-      option.append(levelBadge);
-      option.setAttribute("aria-label", `Sector ${formatSector(sector)} - ${levelLabel}`);
+    const levelBadge = document.createElement("span");
+    levelBadge.className = "level-badge";
+    if (sector === 2) {
+      levelBadge.classList.add("is-challenge");
     }
+    levelBadge.textContent = levelLabel;
+    option.append(levelBadge);
     levelGrid.append(option);
   }
   updateSelectedSector();
@@ -2257,9 +2342,31 @@ function renderLevelOptions() {
 function updateSelectedSector() {
   selectedSectorLabel.textContent = formatSector(selectedSector);
   levelGrid.querySelectorAll(".level-option").forEach((option) => {
-    const isSelected = Number(option.dataset.sector) === selectedSector;
+    const sector = Number(option.dataset.sector);
+    const isSelected = sector === selectedSector;
+    const isUnlocked = sector <= unlockedLevel;
+    const label = sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : "";
+    const badge = option.querySelector(".level-badge");
+    option.disabled = !isUnlocked;
+    option.classList.toggle("is-locked", !isUnlocked);
     option.classList.toggle("is-selected", isSelected);
     option.setAttribute("aria-pressed", String(isSelected));
+    option.setAttribute(
+      "aria-label",
+      isUnlocked
+        ? `Level ${formatSector(sector)}${label ? ` - ${label}` : ""}`
+        : `Level ${formatSector(sector)} locked. ${
+            sector === 2 ? "Complete Level 1 to unlock." : "Coming soon."
+          }`,
+    );
+    option.title = isUnlocked
+      ? `Level ${formatSector(sector)}${label ? ` - ${label}` : ""}`
+      : sector === 2
+        ? "Complete Level 1 to unlock."
+        : "Coming soon.";
+    badge.textContent = isUnlocked ? label : "LOCKED";
+    badge.classList.toggle("is-locked", !isUnlocked);
+    badge.classList.toggle("is-challenge", sector === 2);
   });
 }
 
@@ -2519,7 +2626,7 @@ for (const dialog of [howToPlayDialog, levelSelectDialog]) {
 
 levelGrid.addEventListener("click", (event) => {
   const option = event.target.closest(".level-option");
-  if (!option) {
+  if (!option || option.disabled) {
     return;
   }
   selectedSector = Number(option.dataset.sector);
@@ -2642,6 +2749,7 @@ canvasFrame.addEventListener("lostpointercapture", (event) => finishSwipe(event,
 
 window.addEventListener("blur", clearFlightInput);
 
+loadProgress();
 renderLevelOptions();
 
 const resizeObserver = new ResizeObserver(resizeCanvas);

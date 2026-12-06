@@ -522,11 +522,41 @@ h1 span {
 }
 
 .menu-hint {
-  margin: 26px 0 0;
+  margin: 14px 0 0;
   color: rgb(220 213 244 / 62%);
   font-family: Consolas, "Courier New", monospace;
   font-size: 8px;
   letter-spacing: 0.13em;
+}
+
+.best-score-readout {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 16px 0 0;
+  color: rgb(220 213 244 / 72%);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.best-score-readout strong {
+  color: #ffe79a;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.progress-status {
+  max-width: min(360px, 100%);
+  margin: 8px 0 0;
+  color: #ffc4ad;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.progress-status[hidden] {
+  display: none;
 }
 
 .mission-card {
@@ -734,9 +764,22 @@ h1 span {
   color: #ffb98a;
 }
 
-.level-option:hover {
+.level-badge.is-locked {
+  color: #77768d;
+}
+
+.level-option:hover:not(:disabled) {
   border-color: #a68aff;
   background: rgb(72 53 119 / 65%);
+}
+
+.level-option:disabled,
+.level-option.is-locked {
+  border-color: rgb(150 145 174 / 13%);
+  background: rgb(10 11 25 / 75%);
+  color: #77768d;
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .level-option.is-selected {
@@ -814,9 +857,23 @@ h1 span {
 
   .menu-hint {
     max-width: 240px;
-    margin-top: 20px;
+    margin-top: 12px;
     font-size: 7px;
     line-height: 1.7;
+  }
+
+  .best-score-readout {
+    margin-top: 12px;
+    font-size: 8px;
+  }
+
+  .best-score-readout strong {
+    font-size: 11px;
+  }
+
+  .progress-status {
+    max-width: 280px;
+    font-size: 9px;
   }
 
   .scene-caption {
