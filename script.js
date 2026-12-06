@@ -342,8 +342,9 @@ function drawShootingStar(time) {
 function drawBlackHole(time) {
   const centerX = width * 0.71;
   const centerY = height * 0.51;
-  const radius = Math.min(width, height) * 0.105;
-  const pulse = reducedMotion.matches ? 0 : Math.sin(time / 1300) * 0.025;
+  const radius = Math.min(width, height) * 0.135;
+  const pulse = reducedMotion.matches ? 0 : Math.sin(time / 1200) * 0.035;
+  const rotation = reducedMotion.matches ? 0 : time * 0.00012;
 
   context.save();
   context.translate(centerX, centerY);
@@ -360,34 +361,98 @@ function drawBlackHole(time) {
   context.fill();
 
   context.save();
-  context.rotate(-0.2);
-  context.scale(1, 0.34);
-  context.strokeStyle = "rgba(193, 139, 255, 0.75)";
-  context.lineWidth = Math.max(2, radius * 0.12);
-  context.shadowColor = "#b16cff";
-  context.shadowBlur = radius * 0.8;
+  context.rotate(-0.2 + rotation);
+  context.scale(1, 0.36);
+
+  const diskGlow = context.createRadialGradient(0, 0, radius * 0.72, 0, 0, radius * 2.45);
+  diskGlow.addColorStop(0, "rgba(45, 28, 90, 0)");
+  diskGlow.addColorStop(0.55, "rgba(144, 83, 227, 0.13)");
+  diskGlow.addColorStop(0.82, "rgba(255, 153, 222, 0.22)");
+  diskGlow.addColorStop(1, "rgba(64, 117, 244, 0)");
+  context.fillStyle = diskGlow;
   context.beginPath();
-  context.ellipse(0, 0, radius * (1.85 + pulse), radius * 1.25, 0, 0, Math.PI * 2);
+  context.ellipse(0, 0, radius * 2.45, radius * 1.4, 0, 0, Math.PI * 2);
+  context.fill();
+
+  const ringGradient = context.createLinearGradient(-radius * 2.2, 0, radius * 2.2, 0);
+  ringGradient.addColorStop(0, "rgba(114, 139, 255, 0.28)");
+  ringGradient.addColorStop(0.25, "rgba(187, 124, 255, 0.88)");
+  ringGradient.addColorStop(0.48, "rgba(255, 228, 255, 0.96)");
+  ringGradient.addColorStop(0.68, "rgba(255, 163, 211, 0.86)");
+  ringGradient.addColorStop(1, "rgba(126, 128, 255, 0.3)");
+  context.strokeStyle = ringGradient;
+  context.lineWidth = Math.max(2, radius * 0.1);
+  context.shadowColor = "#ca86ff";
+  context.shadowBlur = radius * 0.72;
+  context.beginPath();
+  context.ellipse(0, 0, radius * (2.05 + pulse), radius * 1.28, 0, 0, Math.PI * 2);
   context.stroke();
-  context.strokeStyle = "rgba(255, 211, 255, 0.72)";
+
+  context.strokeStyle = "rgba(255, 221, 255, 0.83)";
   context.lineWidth = Math.max(1, radius * 0.025);
-  context.shadowBlur = radius * 0.45;
+  context.shadowBlur = radius * 0.35;
   context.beginPath();
-  context.ellipse(0, 0, radius * 1.55, radius * 1.1, 0, Math.PI, Math.PI * 2);
+  context.ellipse(0, 0, radius * 1.78, radius * 1.1, 0, Math.PI, Math.PI * 2);
+  context.stroke();
+
+  for (let particle = 0; particle < 18; particle += 1) {
+    const angle = (particle / 18) * Math.PI * 2 + rotation * 4.2;
+    const x = Math.cos(angle) * radius * 2.03;
+    const y = Math.sin(angle) * radius * 1.27;
+    const particleSize = radius * (particle % 4 === 0 ? 0.042 : 0.022);
+
+    context.beginPath();
+    context.strokeStyle = "rgba(255, 215, 255, 0.52)";
+    context.lineWidth = Math.max(1, radius * 0.018);
+    context.shadowBlur = radius * 0.24;
+    context.ellipse(
+      0,
+      0,
+      radius * 2.03,
+      radius * 1.27,
+      0,
+      angle - 0.055,
+      angle + 0.025,
+    );
+    context.stroke();
+    context.beginPath();
+    context.fillStyle = particle % 3 === 0 ? "#fff0ff" : "#c8b4ff";
+    context.arc(x, y, particleSize, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+
+  context.save();
+  context.rotate(-0.2 + rotation * 0.55);
+  context.scale(1, 0.78);
+  context.strokeStyle = "rgba(171, 201, 255, 0.78)";
+  context.lineWidth = Math.max(1, radius * 0.018);
+  context.shadowColor = "#9cbeff";
+  context.shadowBlur = radius * 0.3;
+  context.beginPath();
+  context.ellipse(0, 0, radius * 1.32, radius * 1.32, 0, Math.PI * 1.08, Math.PI * 1.92);
   context.stroke();
   context.restore();
 
   const core = context.createRadialGradient(-radius * 0.23, -radius * 0.28, 0, 0, 0, radius * 1.12);
-  core.addColorStop(0, "#02020a");
-  core.addColorStop(0.74, "#05040f");
-  core.addColorStop(0.9, "#171029");
-  core.addColorStop(1, "rgba(171, 108, 255, 0.65)");
+  core.addColorStop(0, "#010108");
+  core.addColorStop(0.76, "#03030b");
+  core.addColorStop(0.9, "#0b0716");
+  core.addColorStop(1, "rgba(187, 126, 255, 0.78)");
   context.fillStyle = core;
-  context.shadowColor = "rgba(178, 113, 255, 0.45)";
-  context.shadowBlur = radius * 0.5;
+  context.shadowColor = "rgba(196, 132, 255, 0.62)";
+  context.shadowBlur = radius * 0.65;
   context.beginPath();
   context.arc(0, 0, radius, 0, Math.PI * 2);
   context.fill();
+
+  context.beginPath();
+  context.strokeStyle = "rgba(255, 231, 255, 0.9)";
+  context.lineWidth = Math.max(1.5, radius * 0.025);
+  context.shadowColor = "#f4caff";
+  context.shadowBlur = radius * 0.4;
+  context.arc(0, 0, radius * 1.015, 0, Math.PI * 2);
+  context.stroke();
   context.restore();
 }
 
