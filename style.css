@@ -1,0 +1,363 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #070914;
+  color: #f5f3ff;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(39 31 88 / 24%), transparent 48%),
+    radial-gradient(ellipse at 90% 4%, rgb(35 43 91 / 17%), transparent 32%),
+    #070914;
+}
+
+body::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(rgb(192 190 255 / 28%) 0.7px, transparent 0.7px);
+  background-size: 47px 47px;
+  content: "";
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.game-shell {
+  width: min(1120px, calc(100% - 64px));
+  min-height: 100vh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgb(187 180 255 / 11%);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #f6f4ff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  position: relative;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #a68aff;
+  border-radius: 50%;
+  box-shadow: 0 0 15px rgb(155 118 255 / 35%), inset 0 0 9px rgb(155 118 255 / 20%);
+}
+
+.brand-mark::after {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #a68aff;
+  content: "";
+  box-shadow: 0 0 9px #a68aff;
+}
+
+.brand-accent {
+  color: #a68aff;
+}
+
+.system-status,
+.sector-caption,
+.sector-number span,
+.scene-caption,
+.coordinate-readout,
+.footer-index,
+.page-note {
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.system-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #b6b3ca;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+
+.status-dot,
+.index-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9c84ff;
+  box-shadow: 0 0 10px rgb(156 132 255 / 85%);
+}
+
+.game-panel {
+  width: 100%;
+  margin: auto 0;
+  padding: 48px 0 34px;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.eyebrow {
+  margin: 0 0 9px;
+  color: #a68aff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  letter-spacing: 0.19em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(29px, 4vw, 42px);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+}
+
+h1 span {
+  color: #a68aff;
+}
+
+.sector-label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 3px;
+  text-align: right;
+}
+
+.sector-caption {
+  color: #77768d;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.sector-number {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+.sector-number span {
+  color: #77768d;
+  font-size: 10px;
+}
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(188 174 255 / 19%);
+  border-radius: 5px;
+  background: #080a19;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 35%), 0 0 50px rgb(99 70 180 / 9%);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(300px, 48vw, 510px);
+}
+
+.canvas-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(5 6 18 / 28%), transparent 46%, rgb(5 6 18 / 12%)),
+    linear-gradient(0deg, rgb(5 6 18 / 30%), transparent 25%, rgb(5 6 18 / 12%));
+  pointer-events: none;
+}
+
+.scene-caption,
+.coordinate-readout {
+  position: absolute;
+  z-index: 1;
+  color: rgb(229 224 255 / 78%);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  pointer-events: none;
+}
+
+.scene-caption {
+  top: 26px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.caption-line {
+  width: 20px;
+  height: 1px;
+  background: #ae96ff;
+  box-shadow: 0 0 8px #ae96ff;
+}
+
+.coordinate-readout {
+  right: 27px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: rgb(229 224 255 / 52%);
+  text-align: right;
+}
+
+.coordinate-readout span + span {
+  color: rgb(229 224 255 / 85%);
+}
+
+.panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 17px;
+}
+
+.footer-copy {
+  color: #9290a6;
+  font-size: 12px;
+}
+
+.footer-index {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #858298;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.footer-index span:last-child {
+  color: #d3c9ff;
+}
+
+.index-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.page-note {
+  padding: 0 0 23px;
+  color: #5f5e73;
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-align: center;
+}
+
+.page-note span {
+  padding: 0 5px;
+  color: #9b83ec;
+}
+
+@media (max-width: 600px) {
+  .game-shell {
+    width: calc(100% - 36px);
+  }
+
+  .topbar {
+    height: 72px;
+  }
+
+  .brand {
+    gap: 9px;
+    font-size: 11px;
+  }
+
+  .brand-mark {
+    width: 20px;
+    height: 20px;
+  }
+
+  .brand-mark::after {
+    inset: 5px;
+  }
+
+  .system-status {
+    gap: 7px;
+    font-size: 8px;
+  }
+
+  .game-panel {
+    padding: 38px 0 28px;
+  }
+
+  .panel-heading {
+    margin-bottom: 18px;
+  }
+
+  .eyebrow {
+    font-size: 8px;
+  }
+
+  .sector-caption {
+    font-size: 7px;
+  }
+
+  .sector-number {
+    font-size: 13px;
+  }
+
+  #game-canvas {
+    height: min(64vh, 430px);
+    min-height: 310px;
+  }
+
+  .scene-caption {
+    top: 18px;
+    left: 16px;
+    font-size: 7px;
+  }
+
+  .coordinate-readout {
+    right: 15px;
+    bottom: 16px;
+    font-size: 7px;
+  }
+
+  .footer-copy {
+    max-width: 55%;
+    font-size: 10px;
+  }
+
+  .footer-index {
+    gap: 6px;
+    font-size: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#070914" />
+    <meta
+      name="description"
+      content="Black Hole Run — a journey through the edge of space."
+    />
+    <title>Black Hole Run</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Black Hole Run home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>BLACK HOLE <span class="brand-accent">RUN</span></span>
+        </a>
+        <div class="system-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>DEEP SPACE</span>
+        </div>
+      </header>
+
+      <section class="game-panel" aria-labelledby="game-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">THE LAST FRONTIER</p>
+            <h1 id="game-title">Into the unknown<span>.</span></h1>
+          </div>
+          <div class="sector-label">
+            <span class="sector-caption">CURRENT SECTOR</span>
+            <span class="sector-number">01 <span>/ 09</span></span>
+          </div>
+        </div>
+
+        <div class="canvas-frame">
+          <canvas
+            id="game-canvas"
+            role="img"
+            aria-label="A small spacecraft approaches a glowing black hole in a star-filled galaxy."
+          >
+            Your browser does not support canvas.
+          </canvas>
+          <div class="canvas-vignette" aria-hidden="true"></div>
+          <div class="scene-caption" aria-hidden="true">
+            <span class="caption-line"></span>
+            <span>EVENT HORIZON DETECTED</span>
+          </div>
+          <div class="coordinate-readout" aria-hidden="true">
+            <span>GALACTIC coordinates</span>
+            <span>12° 48′ 07″ N</span>
+          </div>
+        </div>
+
+        <footer class="panel-footer">
+          <span class="footer-copy">A journey beyond the point of no return.</span>
+          <span class="footer-index"><span class="index-dot"></span> FLIGHT LOG <span>001</span></span>
+        </footer>
+      </section>
+
+      <p class="page-note">MADE FOR THE FEARLESS <span>✦</span> EST. 2089</p>
+    </main>
+  </body>
+</html>
