@@ -11,6 +11,18 @@ const OBSTACLE_PALETTES = {
   rock: { light: "#a6abc0", middle: "#62687f", dark: "#292d41", edge: "#aeb4ce" },
   debris: { light: "#a1f2eb", middle: "#4b8a98", dark: "#273a53", edge: "#a4fff2" },
 };
+const SHIP_COLLISION_POLYGON = [
+  [31, 0],
+  [4, -7],
+  [-9, -17],
+  [-7, -5],
+  [-24, -6],
+  [-32, 0],
+  [-24, 6],
+  [-7, 5],
+  [-9, 17],
+  [4, 7],
+];
 const menuScreen = document.querySelector("#menu-screen");
 const missionScreen = document.querySelector("#mission-screen");
 const systemStatus = document.querySelector("#system-status-text");
@@ -549,17 +561,45 @@ function obstacleCollidesWithPlayer(obstacle, time) {
   const deltaY = obstacle.y * height - (player.y * height + bob);
   const cosine = Math.cos(player.bank);
   const sine = Math.sin(player.bank);
-  const localX = deltaX * cosine + deltaY * sine;
-  const localY = -deltaX * sine + deltaY * cosine;
-  const halfLength = 32 * scale;
-  const halfHeight = 18 * scale;
-  const closestX = Math.max(-halfLength, Math.min(halfLength, localX));
-  const closestY = Math.max(-halfHeight, Math.min(halfHeight, localY));
-  const distanceX = localX - closestX;
-  const distanceY = localY - closestY;
-  const radius = obstacle.radiusFactor * minDimension;
+  const localX = (deltaX * cosine + deltaY * sine) / (scale * player.facing);
+  const localY = (-deltaX * sine + deltaY * cosine) / scale;
+  const radius = (obstacle.radiusFactor * minDimension) / scale;
+  let inside = false;
 
-  return distanceX * distanceX + distanceY * distanceY <= radius * radius;
+  for (
+    let index = 0, previous = SHIP_COLLISION_POLYGON.length - 1;
+    index < SHIP_COLLISION_POLYGON.length;
+    previous = index, index += 1
+  ) {
+    const [currentX, currentY] = SHIP_COLLISION_POLYGON[index];
+    const [previousX, previousY] = SHIP_COLLISION_POLYGON[previous];
+    if (
+      (currentY > localY) !== (previousY > localY) &&
+      localX <
+        ((previousX - currentX) * (localY - currentY)) / (previousY - currentY) +
+          currentX
+    ) {
+      inside = !inside;
+    }
+
+    const edgeX = previousX - currentX;
+    const edgeY = previousY - currentY;
+    const edgeLengthSquared = edgeX * edgeX + edgeY * edgeY;
+    const projection = Math.max(
+      0,
+      Math.min(1, ((localX - currentX) * edgeX + (localY - currentY) * edgeY) / edgeLengthSquared),
+    );
+    const nearestX = currentX + projection * edgeX;
+    const nearestY = currentY + projection * edgeY;
+    const distanceX = localX - nearestX;
+    const distanceY = localY - nearestY;
+
+    if (distanceX * distanceX + distanceY * distanceY <= radius * radius) {
+      return true;
+    }
+  }
+
+  return inside;
 }
 
 function updateObstacles(delta, time) {
@@ -1057,6 +1097,10 @@ function drawShip(time) {
 }
 
 function drawScene(time, delta) {
+  if (!width || !height) {
+    return;
+  }
+
   updatePlayer(delta, time);
   drawBackground(time);
   drawDistantGalaxy(time);
