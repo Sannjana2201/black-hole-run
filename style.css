@@ -695,6 +695,12 @@ h1 span {
     color 160ms ease;
 }
 
+.level-badge {
+  color: #9debd9;
+  font-size: 7px;
+  letter-spacing: 0.12em;
+}
+
 .level-option:hover {
   border-color: #a68aff;
   background: rgb(72 53 119 / 65%);
@@ -975,12 +981,32 @@ h1 span {
   letter-spacing: 0.13em;
 }
 
+.score-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.timer-display {
+  text-align: right;
+}
+
 .score-heading strong {
   color: #ffe79a;
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-shadow: 0 0 12px rgb(255 221 127 / 34%);
+}
+
+.timer-display strong {
+  color: #9debd9;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 12px rgb(127 242 217 / 28%);
+}
+
+.timer-display.is-critical strong {
+  color: #ff9dad;
+  text-shadow: 0 0 12px rgb(255 105 137 / 45%);
 }
 
 .score-progress {

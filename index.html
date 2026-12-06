@@ -30,7 +30,7 @@
           <canvas
             id="game-canvas"
             role="img"
-            aria-label="A small spacecraft dodges moving asteroids and floating debris, avoids a glowing black hole, and aims for a safe zone."
+            aria-label="A small spacecraft steers around space rocks, avoids a black hole, and reaches a bright cyan exit portal."
           >
             Your browser does not support canvas.
           </canvas>
@@ -84,8 +84,14 @@
               </p>
               <div class="score-panel" role="group" aria-label="Mission score and collectibles">
                 <div class="score-heading">
-                  <span>MISSION SCORE</span>
-                  <strong id="score-value">000000</strong>
+                  <div class="score-total">
+                    <span>MISSION SCORE</span>
+                    <strong id="score-value">000000</strong>
+                  </div>
+                  <div class="timer-display" id="mission-timer-display" role="timer" aria-label="Time remaining">
+                    <span>TIME LEFT</span>
+                    <strong id="mission-timer">01:00</strong>
+                  </div>
                 </div>
                 <div class="score-progress">
                   <span id="star-progress">STARS 0/5</span>
@@ -128,7 +134,7 @@
                   </div>
                 </div>
               </div>
-              <p class="destination-copy">OBJECTIVE <span>REACH SAFE ZONE</span></p>
+              <p class="destination-copy">OBJECTIVE <span>REACH EXIT PORTAL</span></p>
               <button class="button button-secondary return-button" id="return-button" type="button">
                 RETURN TO MAIN MENU
               </button>
@@ -175,14 +181,15 @@
       </div>
       <p class="dialog-intro">
         Pick a sector and launch your mission. Dodge drifting space rocks, avoid the black hole,
-        collect stars and checkpoints, and make it to the safe zone.
+        collect stars and checkpoints, and reach the glowing exit portal. Sector 01 is a beginner
+        flight with fewer, slower rocks and a gentler gravity field.
       </p>
       <ul class="instruction-list">
         <li><span class="instruction-number">01</span> Steer with the arrow keys or WASD.</li>
         <li><span class="instruction-number">02</span> On mobile, hold a directional button or swipe to steer.</li>
         <li><span class="instruction-number">03</span> Collect glowing stars and reach checkpoints for bonus points.</li>
         <li><span class="instruction-number">04</span> Avoid asteroids and floating debris; impacts damage your hull.</li>
-        <li><span class="instruction-number">05</span> Stay clear of the black hole and reach the glowing safe zone.</li>
+        <li><span class="instruction-number">05</span> Reach the glowing cyan exit portal before the countdown expires.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>

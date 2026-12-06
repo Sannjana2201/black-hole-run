@@ -4,6 +4,7 @@ const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
+const MISSION_TIME_LIMIT_SECONDS = 60;
 const SURVIVAL_POINTS_PER_SECOND = 10;
 const STAR_PICKUP_POINTS = 100;
 const CHECKPOINT_POINTS = 250;
@@ -11,6 +12,27 @@ const STAR_PICKUP_COUNT = 5;
 const OBSTACLE_HIT_DAMAGE = 18;
 const OBSTACLE_IMPACT_DURATION = 900;
 const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
+const DEFAULT_MISSION_DESCRIPTION =
+  "Dodge asteroids, collect stars and checkpoints, avoid the black hole, and reach the glowing exit portal.";
+const DEFAULT_LEVEL_CONFIG = Object.freeze({
+  gravityRampDuration: GRAVITY_RAMP_DURATION,
+  gravityAccelerationFactor: GRAVITY_ACCELERATION_FACTOR,
+  missionTimeLimitSeconds: MISSION_TIME_LIMIT_SECONDS,
+  obstacleCount: null,
+  obstacleSpeedMultiplier: 1,
+  description: DEFAULT_MISSION_DESCRIPTION,
+});
+const LEVEL_CONFIGS = Object.freeze({
+  1: Object.freeze({
+    gravityRampDuration: 90000,
+    gravityAccelerationFactor: 0.1,
+    missionTimeLimitSeconds: 90,
+    obstacleCount: 4,
+    obstacleSpeedMultiplier: 0.65,
+    description:
+      "Beginner flight: steer past four slow rocks and follow the bright cyan exit portal. Gravity grows gently.",
+  }),
+});
 const OBSTACLE_PALETTES = {
   asteroid: { light: "#b9a694", middle: "#6c626c", dark: "#302d3d", edge: "#c6b7a5" },
   rock: { light: "#a6abc0", middle: "#62687f", dark: "#292d41", edge: "#aeb4ce" },
@@ -34,6 +56,7 @@ const missionCard = document.querySelector(".mission-card");
 const touchControls = document.querySelector("#touch-controls");
 const systemStatus = document.querySelector("#system-status-text");
 const missionSector = document.querySelector("#mission-sector");
+const missionDescription = document.querySelector(".mission-description");
 const selectedSectorLabel = document.querySelector("#selected-sector-label");
 const levelGrid = document.querySelector("#level-grid");
 const soundButton = document.querySelector("#sound-button");
@@ -55,6 +78,8 @@ const resultTitle = document.querySelector("#result-title");
 const resultDescription = document.querySelector("#result-description");
 const finalScore = document.querySelector("#final-score");
 const scoreValue = document.querySelector("#score-value");
+const missionTimer = document.querySelector("#mission-timer");
+const missionTimerDisplay = document.querySelector("#mission-timer-display");
 const starProgress = document.querySelector("#star-progress");
 const checkpointProgress = document.querySelector("#checkpoint-progress");
 const scoreToast = document.querySelector("#score-toast");
@@ -71,6 +96,7 @@ let swipe = null;
 let swipeImpulse = null;
 let missionStartedAt = null;
 let missionEndedAt = null;
+let missionTimeRemaining = MISSION_TIME_LIMIT_SECONDS * 1000;
 let missionState = "ready";
 let integrity = 100;
 let obstacles = [];
@@ -398,12 +424,19 @@ function getBlackHolePosition() {
   return { x: width * 0.71, y: height * 0.51 };
 }
 
+function getLevelConfig() {
+  return LEVEL_CONFIGS[selectedSector] || DEFAULT_LEVEL_CONFIG;
+}
+
 function getGravityProgress(time) {
   if (missionStartedAt === null) {
     return 0;
   }
   const endTime = missionEndedAt === null ? time : missionEndedAt;
-  return Math.min(1, Math.max(0, (endTime - missionStartedAt) / GRAVITY_RAMP_DURATION));
+  return Math.min(
+    1,
+    Math.max(0, (endTime - missionStartedAt) / getLevelConfig().gravityRampDuration),
+  );
 }
 
 function getGravityFieldRadius(progress) {
@@ -420,7 +453,7 @@ function updateMissionHud(progress, inDanger, hasImpact = false) {
   } else if (hasImpact) {
     warning = "OBSTACLE IMPACT — HULL DAMAGED";
   } else if (integrityPercent <= 25) {
-    warning = "HULL CRITICAL — REACH THE SAFE ZONE";
+    warning = "HULL CRITICAL — REACH THE EXIT PORTAL";
   } else if (progress >= 0.67) {
     warning = "GRAVITY FIELD INTENSIFYING";
   }
@@ -457,13 +490,24 @@ function updateScoreHud() {
   checkpointProgress.textContent = `CHECKPOINTS ${checkpointsReached}/${CHECKPOINT_X_POSITIONS.length}`;
 }
 
+function updateMissionTimer() {
+  const secondsRemaining = Math.ceil(missionTimeRemaining / 1000);
+  const minutes = Math.floor(secondsRemaining / 60);
+  const seconds = secondsRemaining % 60;
+  const display = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  if (missionTimer.textContent !== display) {
+    missionTimer.textContent = display;
+  }
+  missionTimerDisplay.classList.toggle("is-critical", secondsRemaining <= 10);
+}
+
 function showScoreToast(message, time) {
   scoreToast.textContent = message;
   scoreToast.hidden = false;
   scoreToastUntil = time + 1200;
 }
 
-function finishMission(succeeded, time) {
+function finishMission(succeeded, time, reason = "hull") {
   missionState = succeeded ? "complete" : "failed";
   missionEndedAt = time;
   clearFlightInput();
@@ -471,14 +515,24 @@ function finishMission(succeeded, time) {
   missionScreen.classList.remove("has-impact");
   missionAlert.hidden = true;
   missionResult.classList.toggle("is-success", succeeded);
-  resultEyebrow.textContent = succeeded ? "SAFE ZONE REACHED" : "HULL INTEGRITY LOST";
-  resultTitle.textContent = succeeded ? "You made it out." : "Mission failed.";
+  resultEyebrow.textContent = succeeded
+    ? "EXIT PORTAL REACHED"
+    : reason === "timeout"
+      ? "COUNTDOWN EXPIRED"
+      : "HULL INTEGRITY LOST";
+  resultTitle.textContent = succeeded
+    ? "You made it out."
+    : reason === "timeout"
+      ? "Time's up."
+      : "Mission failed.";
   resultDescription.textContent = succeeded
-    ? "Your ship reached the safe destination."
-    : "The black hole overwhelmed your ship. Try a different route.";
+    ? "Your ship reached the glowing exit portal."
+    : reason === "timeout"
+      ? "The countdown expired before you reached the exit portal."
+      : "The black hole overwhelmed your ship. Try a different route.";
   finalScore.textContent = `FINAL SCORE ${formatScore(missionScore)}`;
   scoreToast.hidden = true;
-  systemStatus.textContent = succeeded ? "SAFE ZONE REACHED" : "MISSION FAILED";
+  systemStatus.textContent = succeeded ? "EXIT PORTAL REACHED" : "MISSION FAILED";
   missionResult.hidden = false;
 }
 
@@ -531,7 +585,9 @@ function createObstacles() {
     return;
   }
 
-  const count = Math.max(7, Math.min(12, Math.round(minDimension / 70)));
+  const levelConfig = getLevelConfig();
+  const count =
+    levelConfig.obstacleCount || Math.max(7, Math.min(12, Math.round(minDimension / 70)));
   const types = ["asteroid", "rock", "debris"];
   const placed = [];
   for (let index = 0; index < count; index += 1) {
@@ -564,7 +620,7 @@ function createObstacles() {
     }
 
     const angle = Math.random() * Math.PI * 2;
-    const speed = 0.055 + Math.random() * 0.09;
+    const speed = (0.055 + Math.random() * 0.09) * levelConfig.obstacleSpeedMultiplier;
     const sides =
       type === "debris" ? 5 + Math.floor(Math.random() * 3) : 8 + Math.floor(Math.random() * 5);
     const shape = Array.from({ length: sides }, () => 0.72 + Math.random() * 0.28);
@@ -902,23 +958,23 @@ function drawSafeDestination(time) {
   }
 
   const destination = getSafeDestination();
-  const radius = Math.min(width, height) * 0.055;
+  const radius = Math.min(width, height) * 0.07;
   const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 450) + 1) * 0.08;
 
   context.save();
   context.translate(destination.x, destination.y);
   context.rotate(reducedMotion.matches ? 0 : time * 0.00015);
 
-  const glow = context.createRadialGradient(0, 0, 0, 0, 0, radius * 2.4);
-  glow.addColorStop(0, "rgba(151, 255, 234, 0.27)");
-  glow.addColorStop(0.35, "rgba(72, 230, 207, 0.12)");
+  const glow = context.createRadialGradient(0, 0, 0, 0, 0, radius * 2.8);
+  glow.addColorStop(0, "rgba(196, 255, 246, 0.42)");
+  glow.addColorStop(0.35, "rgba(72, 230, 207, 0.18)");
   glow.addColorStop(1, "rgba(72, 230, 207, 0)");
   context.fillStyle = glow;
   context.beginPath();
-  context.arc(0, 0, radius * 2.4, 0, Math.PI * 2);
+  context.arc(0, 0, radius * 2.8, 0, Math.PI * 2);
   context.fill();
 
-  context.strokeStyle = "rgba(130, 255, 229, 0.78)";
+  context.strokeStyle = "rgba(166, 255, 239, 0.92)";
   context.lineWidth = Math.max(1.2, radius * 0.045);
   context.shadowColor = "#62f2d5";
   context.shadowBlur = radius * 0.55;
@@ -926,14 +982,22 @@ function drawSafeDestination(time) {
   context.arc(0, 0, radius * (1.25 + pulse), 0, Math.PI * 2);
   context.stroke();
 
-  context.setLineDash([2, 5]);
-  context.lineWidth = Math.max(1, radius * 0.025);
+  context.shadowBlur = radius * 0.35;
+  context.strokeStyle = "rgba(204, 255, 247, 0.9)";
+  context.lineWidth = Math.max(1, radius * 0.035);
   context.beginPath();
-  context.arc(0, 0, radius * 1.8, 0, Math.PI * 2);
+  context.ellipse(0, 0, radius * 0.56, radius * 0.83, 0, 0, Math.PI * 2);
+  context.stroke();
+
+  context.setLineDash([2, 5]);
+  context.lineWidth = Math.max(1, radius * 0.03);
+  context.strokeStyle = "rgba(130, 255, 229, 0.85)";
+  context.beginPath();
+  context.arc(0, 0, radius * 1.9, 0, Math.PI * 2);
   context.stroke();
   context.setLineDash([]);
 
-  context.fillStyle = "#baffef";
+  context.fillStyle = "#e5fff9";
   context.beginPath();
   context.moveTo(0, -radius * 0.48);
   context.lineTo(radius * 0.4, 0);
@@ -947,7 +1011,7 @@ function drawSafeDestination(time) {
   context.fillStyle = "rgba(185, 255, 242, 0.9)";
   context.font = "9px Consolas, 'Courier New', monospace";
   context.textAlign = "center";
-  context.fillText("SAFE ZONE", 0, radius * 2.45);
+  context.fillText("EXIT PORTAL", 0, radius * 2.5);
   context.restore();
 }
 
@@ -1321,8 +1385,8 @@ function updatePlayer(delta, time) {
 
     if (distance > 0 && distance < fieldRadius) {
       const falloff = 1 - distance / fieldRadius;
-      const acceleration =
-        Math.min(width, height) * GRAVITY_ACCELERATION_FACTOR * progress * falloff;
+        const acceleration =
+          Math.min(width, height) * getLevelConfig().gravityAccelerationFactor * progress * falloff;
       player.velocityX += ((deltaX / distance) * acceleration * seconds) / width;
       player.velocityY += ((deltaY / distance) * acceleration * seconds) / height;
     }
@@ -1348,7 +1412,11 @@ function updatePlayer(delta, time) {
   if (missionState === "active") {
     updateObstacles(delta, time);
     updateScoring(delta, time);
-    updateSurvival(delta, time);
+    missionTimeRemaining = Math.max(0, missionTimeRemaining - delta);
+    updateMissionTimer();
+    if (!updateSurvival(delta, time) && missionTimeRemaining === 0) {
+      finishMission(false, time, "timeout");
+    }
   }
 }
 
@@ -1509,6 +1577,8 @@ function showMenu() {
   checkpoints = [];
   missionScore = 0;
   survivalScoreRemainder = 0;
+  missionTimeRemaining = getLevelConfig().missionTimeLimitSeconds * 1000;
+  updateMissionTimer();
   scoreToastUntil = 0;
   scoreToast.hidden = true;
   updateScoreHud();
@@ -1536,12 +1606,15 @@ function startMission() {
   missionStartedAt = performance.now();
   missionEndedAt = null;
   missionState = "active";
+  missionTimeRemaining = getLevelConfig().missionTimeLimitSeconds * 1000;
+  updateMissionTimer();
   missionResult.hidden = true;
   missionScreen.classList.remove("in-danger");
   missionScreen.classList.remove("has-impact");
   menuScreen.hidden = true;
   missionScreen.hidden = false;
   missionSector.textContent = formatSector(selectedSector);
+  missionDescription.textContent = getLevelConfig().description;
   checkpoints = createCheckpoints();
   createObstacles();
   collectibles = createStarPickups();
@@ -1562,7 +1635,16 @@ function renderLevelOptions() {
     option.className = "level-option";
     option.type = "button";
     option.dataset.sector = String(sector);
-    option.textContent = formatSector(sector);
+    const number = document.createElement("span");
+    number.textContent = formatSector(sector);
+    option.append(number);
+    if (sector === 1) {
+      const beginnerLabel = document.createElement("span");
+      beginnerLabel.className = "level-badge";
+      beginnerLabel.textContent = "BEGINNER";
+      option.append(beginnerLabel);
+      option.setAttribute("aria-label", "Sector 01 - Beginner");
+    }
     levelGrid.append(option);
   }
   updateSelectedSector();
