@@ -1,4 +1,5 @@
 const canvas = document.querySelector("#game-canvas");
+const canvasFrame = document.querySelector(".canvas-frame");
 const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const menuScreen = document.querySelector("#menu-screen");
@@ -22,6 +23,8 @@ let animationFrame = 0;
 let lastFrameTime = 0;
 let nextShootingStarTime = 0;
 let shootingStar = null;
+let swipe = null;
+let swipeImpulse = null;
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
@@ -397,6 +400,13 @@ function getFlightInput() {
   if (pressedKeys.has("arrowup") || pressedKeys.has("w") || pressedControls.has("up")) y -= 1;
   if (pressedKeys.has("arrowdown") || pressedKeys.has("s") || pressedControls.has("down")) y += 1;
 
+  const activeSwipe =
+    swipe || (swipeImpulse && performance.now() < swipeImpulse.expiresAt ? swipeImpulse : null);
+  if (activeSwipe) {
+    x += activeSwipe.x;
+    y += activeSwipe.y;
+  }
+
   const magnitude = Math.hypot(x, y);
   if (magnitude > 1) {
     x /= magnitude;
@@ -569,6 +579,8 @@ function startAnimation() {
 function clearFlightInput() {
   pressedKeys.clear();
   pressedControls.clear();
+  swipe = null;
+  swipeImpulse = null;
   document.querySelectorAll(".touch-control").forEach((control) => {
     control.classList.remove("is-active");
   });
@@ -772,6 +784,69 @@ document.querySelectorAll(".touch-control").forEach((control) => {
   control.addEventListener("pointercancel", releaseControl);
   control.addEventListener("lostpointercapture", releaseControl);
 });
+
+canvasFrame.addEventListener("pointerdown", (event) => {
+  if (
+    missionScreen.hidden ||
+    event.button !== 0 ||
+    event.target.closest("button, a, .mission-card")
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+  canvasFrame.setPointerCapture(event.pointerId);
+  swipe = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    x: 0,
+    y: 0,
+  };
+  startAnimation();
+});
+
+canvasFrame.addEventListener("pointermove", (event) => {
+  if (!swipe || event.pointerId !== swipe.pointerId) {
+    return;
+  }
+
+  event.preventDefault();
+  const deltaX = event.clientX - swipe.startX;
+  const deltaY = event.clientY - swipe.startY;
+  const distance = Math.hypot(deltaX, deltaY);
+  if (distance === 0) {
+    swipe.x = 0;
+    swipe.y = 0;
+    return;
+  }
+
+  const threshold = Math.max(18, Math.min(width, height) * 0.06);
+  const strength = Math.min(1, distance / threshold);
+  swipe.x = (deltaX / distance) * strength;
+  swipe.y = (deltaY / distance) * strength;
+});
+
+function finishSwipe(event, allowImpulse) {
+  if (!swipe || event.pointerId !== swipe.pointerId) {
+    return;
+  }
+
+  event.preventDefault();
+  const strength = Math.hypot(swipe.x, swipe.y);
+  if (allowImpulse && strength >= 0.55) {
+    swipeImpulse = {
+      x: swipe.x / strength,
+      y: swipe.y / strength,
+      expiresAt: performance.now() + 300,
+    };
+  }
+  swipe = null;
+}
+
+canvasFrame.addEventListener("pointerup", (event) => finishSwipe(event, true));
+canvasFrame.addEventListener("pointercancel", (event) => finishSwipe(event, false));
+canvasFrame.addEventListener("lostpointercapture", (event) => finishSwipe(event, false));
 
 window.addEventListener("blur", clearFlightInput);
 

@@ -539,6 +539,7 @@ h1 span {
   justify-content: flex-start;
   padding: 66px 28px;
   text-align: left;
+  touch-action: none;
 }
 
 .mission-card {
