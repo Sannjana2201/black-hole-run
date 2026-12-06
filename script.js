@@ -19,6 +19,10 @@ const POWERUP_PICKUP_RADIUS_FACTOR = 0.03;
 const POWERUP_PICKUP_SPACING = 0.085;
 const POWERUP_SPEED_MULTIPLIER = 1.5;
 const GRAVITY_RESISTANCE_MULTIPLIER = 0.35;
+const SPACE_MUSIC_STEP_INTERVAL = 820;
+const SPACE_MUSIC_NOTES = [
+  220, 261.63, 293.66, 329.63, 392, 329.63, 293.66, 261.63,
+];
 const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
 const LEVEL_TWO_GATE_X_POSITIONS = [0.5, 0.8];
 const LEVEL_TWO_GATE_GAP_HALF_HEIGHT = 0.14;
@@ -88,6 +92,9 @@ const levelGrid = document.querySelector("#level-grid");
 const soundButton = document.querySelector("#sound-button");
 const soundLabel = document.querySelector("#sound-label");
 const soundIcon = document.querySelector("#sound-icon");
+const missionSoundButton = document.querySelector("#mission-sound-button");
+const missionSoundLabel = document.querySelector("#mission-sound-label");
+const missionSoundIcon = document.querySelector("#mission-sound-icon");
 const audioStatus = document.querySelector("#audio-status");
 const howToPlayDialog = document.querySelector("#how-to-play-dialog");
 const levelSelectDialog = document.querySelector("#level-select-dialog");
@@ -157,6 +164,9 @@ let selectedSector = 1;
 let audioContext = null;
 let ambientOscillators = [];
 let soundEnabled = false;
+let musicTimeoutId = null;
+let musicStep = 0;
+let lastCollisionSoundAt = -Infinity;
 
 function createStars() {
   const count = Math.max(100, Math.min(300, Math.round((width * height) / 3000)));
@@ -604,6 +614,7 @@ function updatePowerupPickups(time) {
     pickup.collected = true;
     activePowerups[pickup.type] = time + POWERUP_DURATION;
     showScoreToast(`${POWERUP_TYPES[pickup.type].label} ACTIVE`, time);
+    playPowerupSound(pickup.type);
   });
   updatePowerupHud(time);
 }
@@ -624,6 +635,7 @@ function createCollectionEffect(item, time) {
 function finishMission(succeeded, time, reason = "hull") {
   missionState = succeeded ? "complete" : "failed";
   missionEndedAt = time;
+  playMissionResultSound(succeeded);
   clearFlightInput();
   missionScreen.classList.remove("in-danger");
   missionScreen.classList.remove("has-impact");
@@ -1104,6 +1116,7 @@ function updateObstacles(delta, time) {
         integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
         obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
         obstacle.flashUntil = time + 260;
+        playCollisionSound();
       }
     }
     obstacle.touching = colliding;
@@ -1126,6 +1139,7 @@ function updateShiftingGates(time) {
     if (colliding && !gate.touching && !isPowerupActive("shield", time)) {
       integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
       obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
+      playCollisionSound();
     }
     gate.touching = colliding;
   });
@@ -2183,38 +2197,139 @@ function updateSelectedSector() {
 
 function setSoundButtonState(isEnabled) {
   soundEnabled = isEnabled;
-  soundButton.setAttribute("aria-pressed", String(isEnabled));
+  [soundButton, missionSoundButton].forEach((button) => {
+    button.setAttribute("aria-pressed", String(isEnabled));
+  });
   soundLabel.textContent = isEnabled ? "SOUND ON" : "SOUND OFF";
   soundIcon.textContent = isEnabled ? "♫" : "♪";
+  missionSoundLabel.textContent = isEnabled ? "SOUND ON" : "SOUND OFF";
+  missionSoundIcon.textContent = isEnabled ? "♫" : "♪";
+}
+
+function setSoundButtonsDisabled(disabled) {
+  soundButton.disabled = disabled;
+  missionSoundButton.disabled = disabled;
+}
+
+function playTone(frequency, duration, volume, waveform = "sine", delay = 0, endFrequency = null) {
+  if (!soundEnabled || !audioContext || audioContext.state !== "running") {
+    return;
+  }
+
+  const startAt = audioContext.currentTime + delay;
+  const endAt = startAt + duration;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startAt);
+  if (endFrequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, endAt);
+  }
+  envelope.gain.setValueAtTime(0.0001, startAt);
+  envelope.gain.exponentialRampToValueAtTime(volume, startAt + Math.min(0.025, duration * 0.25));
+  envelope.gain.exponentialRampToValueAtTime(0.0001, endAt);
+  oscillator.connect(envelope);
+  envelope.connect(audioContext.destination);
+  oscillator.addEventListener(
+    "ended",
+    () => {
+      oscillator.disconnect();
+      envelope.disconnect();
+    },
+    { once: true },
+  );
+  oscillator.start(startAt);
+  oscillator.stop(endAt + 0.02);
+}
+
+function playButtonSound() {
+  playTone(660, 0.08, 0.014, "triangle");
+  playTone(990, 0.1, 0.008, "sine", 0.035);
 }
 
 function playCollectionSound(type) {
+  const isCrystal = type === "crystal";
+  playTone(
+    isCrystal ? 880 : 660,
+    0.2,
+    isCrystal ? 0.035 : 0.024,
+    isCrystal ? "sine" : "triangle",
+    0,
+    isCrystal ? 1320 : 990,
+  );
+}
+
+function playPowerupSound(type) {
+  const frequency = type === "shield" ? 660 : type === "speedBoost" ? 740 : 520;
+  playTone(frequency, 0.24, 0.03, "sine");
+  playTone(frequency * 1.5, 0.3, 0.018, "triangle", 0.08);
+}
+
+function playCollisionSound() {
   if (!soundEnabled || !audioContext || audioContext.state !== "running") {
     return;
   }
 
   const now = audioContext.currentTime;
-  const oscillator = audioContext.createOscillator();
-  const volume = audioContext.createGain();
-  const isCrystal = type === "crystal";
-  oscillator.type = isCrystal ? "sine" : "triangle";
-  oscillator.frequency.setValueAtTime(isCrystal ? 880 : 660, now);
-  oscillator.frequency.exponentialRampToValueAtTime(isCrystal ? 1320 : 990, now + 0.12);
-  volume.gain.setValueAtTime(0.0001, now);
-  volume.gain.exponentialRampToValueAtTime(isCrystal ? 0.035 : 0.024, now + 0.012);
-  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-  oscillator.connect(volume);
-  volume.connect(audioContext.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.23);
+  if (now - lastCollisionSoundAt < 0.18) {
+    return;
+  }
+  lastCollisionSoundAt = now;
+  playTone(112, 0.24, 0.04, "sawtooth", 0, 48);
+  playTone(175, 0.12, 0.014, "triangle");
+}
+
+function playMissionResultSound(succeeded) {
+  const notes = succeeded ? [523.25, 659.25, 783.99, 1046.5] : [392, 311.13, 233.08];
+  notes.forEach((note, index) => {
+    playTone(
+      note,
+      succeeded ? 0.32 : 0.38,
+      succeeded ? 0.026 : 0.022,
+      succeeded ? "sine" : "triangle",
+      index * 0.12,
+      succeeded ? note * 1.04 : note * 0.78,
+    );
+  });
+}
+
+function playSpaceMusic() {
+  if (!soundEnabled || !audioContext) {
+    musicTimeoutId = null;
+    return;
+  }
+
+  if (audioContext.state === "running") {
+    const note = SPACE_MUSIC_NOTES[musicStep % SPACE_MUSIC_NOTES.length];
+    playTone(note, 0.68, 0.012, "sine");
+
+    if (musicStep % 4 === 0) {
+      const chordRoots = [110, 130.81, 146.83, 98];
+      const root = chordRoots[Math.floor(musicStep / 4) % chordRoots.length];
+      playTone(root, 2.9, 0.007, "triangle");
+      playTone(root * 1.5, 2.3, 0.004, "sine", 0.04);
+    }
+    musicStep += 1;
+  }
+
+  musicTimeoutId = window.setTimeout(playSpaceMusic, SPACE_MUSIC_STEP_INTERVAL);
+}
+
+function stopSpaceMusic() {
+  if (musicTimeoutId !== null) {
+    window.clearTimeout(musicTimeoutId);
+    musicTimeoutId = null;
+  }
+  musicStep = 0;
 }
 
 async function toggleSound() {
-  soundButton.disabled = true;
+  setSoundButtonsDisabled(true);
   audioStatus.textContent = "";
 
   if (soundEnabled) {
     const activeContext = audioContext;
+    stopSpaceMusic();
     ambientOscillators.forEach((oscillator) => oscillator.stop());
     ambientOscillators = [];
     audioContext = null;
@@ -2226,14 +2341,14 @@ async function toggleSound() {
         audioStatus.textContent = `Unable to stop sound: ${error.message}`;
       }
     }
-    soundButton.disabled = false;
+    setSoundButtonsDisabled(false);
     return;
   }
 
   const AudioContextConstructor = window.AudioContext;
   if (!AudioContextConstructor) {
     audioStatus.textContent = "Audio is not supported in this browser.";
-    soundButton.disabled = false;
+    setSoundButtonsDisabled(false);
     return;
   }
 
@@ -2260,9 +2375,12 @@ async function toggleSound() {
 
     await activeContext.resume();
     setSoundButtonState(true);
+    lastCollisionSoundAt = -Infinity;
+    playSpaceMusic();
   } catch (error) {
     let message = `Unable to enable sound: ${error.message}`;
     if (audioContext) {
+      stopSpaceMusic();
       ambientOscillators.forEach((oscillator) => oscillator.stop());
       ambientOscillators = [];
       try {
@@ -2275,7 +2393,7 @@ async function toggleSound() {
     audioStatus.textContent = message;
     setSoundButtonState(false);
   } finally {
-    soundButton.disabled = false;
+    setSoundButtonsDisabled(false);
   }
 }
 
@@ -2294,6 +2412,24 @@ document.querySelector("#level-select-button").addEventListener("click", () => {
   levelSelectDialog.showModal();
 });
 soundButton.addEventListener("click", toggleSound);
+missionSoundButton.addEventListener("click", toggleSound);
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+
+  const button = event.target.closest("button");
+  if (
+    !button ||
+    button.disabled ||
+    button === soundButton ||
+    button === missionSoundButton ||
+    button.classList.contains("touch-control")
+  ) {
+    return;
+  }
+  playButtonSound();
+});
 
 document.querySelectorAll("[data-close-dialog]").forEach((button) => {
   button.addEventListener("click", () => button.closest("dialog").close());

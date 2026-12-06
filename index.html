@@ -151,9 +151,20 @@
                 ></span>
               </div>
               <p class="destination-copy">OBJECTIVE <span>REACH EXIT PORTAL</span></p>
-              <button class="button button-secondary return-button" id="return-button" type="button">
-                RETURN TO MAIN MENU
-              </button>
+              <div class="mission-actions">
+                <button
+                  class="button button-secondary mission-sound-button"
+                  id="mission-sound-button"
+                  type="button"
+                  aria-pressed="false"
+                >
+                  <span aria-hidden="true" id="mission-sound-icon">♪</span>
+                  <span id="mission-sound-label">SOUND OFF</span>
+                </button>
+                <button class="button button-secondary return-button" id="return-button" type="button">
+                  RETURN TO MAIN MENU
+                </button>
+              </div>
             </div>
             <div class="touch-controls" id="touch-controls" role="group" aria-label="Touch flight controls">
               <button type="button" class="touch-control" data-flight-control="up" aria-label="Move up">↑</button>

@@ -567,8 +567,29 @@ h1 span {
   line-height: 1.4;
 }
 
+.mission-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 7px;
+}
+
+.mission-actions .button {
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.mission-sound-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .return-button {
-  width: 100%;
+  width: auto;
 }
 
 .game-dialog {
