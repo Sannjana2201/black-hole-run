@@ -603,6 +603,10 @@ h1 span {
   line-height: 1.4;
 }
 
+.mission-screen[data-sector="3"] .mission-description {
+  display: none;
+}
+
 .mission-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1151,6 +1155,68 @@ h1 span {
   color: #9debd9;
 }
 
+.level-task-panel {
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  border: 1px solid rgb(127 230 255 / 27%);
+  border-radius: 3px;
+  background: rgb(10 24 39 / 65%);
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.level-task-panel[hidden] {
+  display: none;
+}
+
+.level-task-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #93e8ff;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+.level-task-heading span:last-child {
+  color: #ffe79a;
+}
+
+.level-task-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level-task-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid rgb(164 151 230 / 22%);
+  color: #b7afd3;
+  font-size: 6px;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.level-task-item strong {
+  color: #d7d0eb;
+  font-size: 7px;
+}
+
+.level-task-item.is-complete {
+  border-color: rgb(127 242 217 / 56%);
+  color: #9debd9;
+}
+
+.level-task-item.is-complete strong {
+  color: #7ff2d9;
+}
+
 .destination-copy {
   display: flex;
   justify-content: space-between;
@@ -1490,6 +1556,30 @@ h1 span {
   .destination-copy {
     margin-bottom: 6px;
   }
+
+  .level-task-panel {
+    margin: 5px 0;
+    padding: 5px 6px;
+  }
+
+  .level-task-heading {
+    font-size: 6px;
+  }
+
+  .level-task-list {
+    gap: 3px;
+    margin-top: 4px;
+  }
+
+  .level-task-item {
+    gap: 2px;
+    padding: 3px;
+    font-size: 5px;
+  }
+
+  .level-task-item strong {
+    font-size: 6px;
+  }
 }
 
 @media (max-height: 640px) and (orientation: landscape) {
@@ -1558,6 +1648,10 @@ h1 span {
     overflow-y: auto;
   }
 
+  .mission-screen[data-sector="3"] .mission-card {
+    max-height: 100%;
+  }
+
   .mission-card .eyebrow {
     margin-bottom: 3px;
   }
@@ -1570,6 +1664,48 @@ h1 span {
     margin: 5px 0;
     font-size: 9px;
     line-height: 1.25;
+  }
+
+  .mission-screen[data-sector="3"] .level-task-panel {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    right: 8px;
+    width: min(150px, calc(100% - 24px));
+    margin: 0;
+    padding: 6px;
+  }
+
+  .level-task-panel {
+    margin: 3px 0;
+    padding: 4px;
+  }
+
+  .level-task-heading {
+    font-size: 6px;
+  }
+
+  .level-task-list {
+    gap: 3px;
+    margin-top: 3px;
+  }
+
+  .mission-screen[data-sector="3"] .level-task-list {
+    grid-template-columns: 1fr;
+  }
+
+  .level-task-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 3px;
+    font-size: 6px;
+    white-space: nowrap;
+  }
+
+  .level-task-item strong {
+    font-size: 6px;
   }
 
   .score-panel {
@@ -1722,5 +1858,31 @@ h1 span {
     margin: 0;
     padding: 4px 0;
     font-size: 7px;
+  }
+}
+
+@media (max-width: 380px) and (min-height: 421px) {
+  .mission-screen[data-sector="3"] .mission-card {
+    width: 160px;
+  }
+
+  .mission-screen[data-sector="3"] .level-task-panel {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    right: 8px;
+    width: 92px;
+    margin: 0;
+    padding: 4px;
+  }
+
+  .mission-screen[data-sector="3"] .level-task-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 500px) and (max-width: 700px) and (max-height: 420px) and (orientation: landscape) {
+  .mission-screen[data-sector="3"] .mission-card {
+    width: min(280px, calc(100% - 264px));
   }
 }

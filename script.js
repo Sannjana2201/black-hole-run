@@ -8,7 +8,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
 const MISSION_TIME_LIMIT_SECONDS = 60;
-const MAX_UNLOCKED_LEVEL = 2;
+const MAX_UNLOCKED_LEVEL = 3;
 const PROGRESS_STORAGE_KEY = "black-hole-run-progress-v1";
 const SURVIVAL_POINTS_PER_SECOND = 10;
 const STAR_PICKUP_POINTS = 100;
@@ -36,6 +36,12 @@ const POWERUP_TYPES = Object.freeze({
   speedBoost: Object.freeze({ label: "SPEED BOOST", color: "#ffd27a" }),
   gravityResistance: Object.freeze({ label: "GRAVITY RESIST", color: "#b9a1ff" }),
 });
+const LEVEL_THREE_TASK_BONUS = 300;
+const LEVEL_THREE_TASKS = Object.freeze([
+  Object.freeze({ id: "crystals", label: "CRYSTALS", target: CRYSTAL_PICKUP_COUNT }),
+  Object.freeze({ id: "checkpoints", label: "CHECKPOINTS", target: CHECKPOINT_X_POSITIONS.length }),
+  Object.freeze({ id: "powerups", label: "POWER-UPS", target: Object.keys(POWERUP_TYPES).length }),
+]);
 const DEFAULT_MISSION_DESCRIPTION =
   "Dodge asteroids, collect stars and checkpoints, avoid the black hole, and reach the glowing exit portal.";
 const DEFAULT_LEVEL_CONFIG = Object.freeze({
@@ -66,6 +72,16 @@ const LEVEL_CONFIGS = Object.freeze({
     shiftingGates: true,
     description:
       "Pass two shifting gates, dodge faster rocks, and reach the exit before gravity peaks.",
+  }),
+  3: Object.freeze({
+    gravityRampDuration: 22000,
+    gravityAccelerationFactor: 0.42,
+    missionTimeLimitSeconds: 60,
+    obstacleCount: 10,
+    obstacleSpeedMultiplier: 1.3,
+    shiftingGates: true,
+    description:
+      "Expert flight: gather every crystal and power-up, clear all checkpoints, and reach the exit. Optional tasks award bonus points.",
   }),
 });
 const OBSTACLE_PALETTES = {
@@ -126,6 +142,16 @@ const bestScoreValue = document.querySelector("#best-score-value");
 const progressStatus = document.querySelector("#progress-status");
 const scoreValue = document.querySelector("#score-value");
 const crystalProgress = document.querySelector("#crystal-progress");
+const levelTaskPanel = document.querySelector("#level-task-panel");
+const levelTaskRows = Object.fromEntries(
+  LEVEL_THREE_TASKS.map((task) => [
+    task.id,
+    {
+      row: document.querySelector(`#level-task-${task.id}`),
+      progress: document.querySelector(`#level-task-${task.id}-progress`),
+    },
+  ]),
+);
 const powerupStatus = document.querySelector("#powerup-status");
 const powerupIndicators = {
   shield: document.querySelector("#shield-indicator"),
@@ -166,6 +192,7 @@ let checkpoints = [];
 let missionScore = 0;
 let survivalScoreRemainder = 0;
 let scoreToastUntil = 0;
+let completedLevelThreeTasks = new Set();
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
@@ -604,8 +631,12 @@ function recordMissionProgress(succeeded) {
     bestScore = missionScore;
     changed = true;
   }
-  if (succeeded && selectedSector === 1 && unlockedLevel < MAX_UNLOCKED_LEVEL) {
-    unlockedLevel = MAX_UNLOCKED_LEVEL;
+  if (
+    succeeded &&
+    selectedSector < MAX_UNLOCKED_LEVEL &&
+    unlockedLevel <= selectedSector
+  ) {
+    unlockedLevel = selectedSector + 1;
     changed = true;
   }
 
@@ -635,6 +666,51 @@ function updateScoreHud() {
   starProgress.textContent = `STARS ${starsCollected}/${STAR_PICKUP_COUNT}`;
   crystalProgress.textContent = `CRYSTALS ${crystalsCollected}/${CRYSTAL_PICKUP_COUNT}`;
   checkpointProgress.textContent = `CHECKPOINTS ${checkpointsReached}/${CHECKPOINT_X_POSITIONS.length}`;
+}
+
+function updateLevelThreeTasks(time) {
+  const isLevelThree = selectedSector === 3;
+  levelTaskPanel.hidden = !isLevelThree;
+  if (!isLevelThree) {
+    return;
+  }
+
+  const progressValues = {
+    crystals: collectibles.filter((item) => item.type === "crystal" && item.collected).length,
+    checkpoints: checkpoints.filter((checkpoint) => checkpoint.reached).length,
+    powerups: powerupPickups.filter((pickup) => pickup.collected).length,
+  };
+  let completedCount = 0;
+
+  LEVEL_THREE_TASKS.forEach((task) => {
+    const progress = progressValues[task.id];
+    const isComplete = progress >= task.target;
+    const elements = levelTaskRows[task.id];
+    const progressText = `${progress}/${task.target}`;
+    if (elements.progress.textContent !== progressText) {
+      elements.progress.textContent = progressText;
+    }
+
+    if (isComplete && !completedLevelThreeTasks.has(task.id)) {
+      completedLevelThreeTasks.add(task.id);
+      completedCount += 1;
+    }
+
+    const completed = completedLevelThreeTasks.has(task.id);
+    elements.row.classList.toggle("is-complete", completed);
+    elements.row.setAttribute(
+      "aria-label",
+      `${task.label}: ${progress} of ${task.target}${completed ? ", task complete" : ""}`,
+    );
+  });
+
+  if (completedCount > 0) {
+    const bonus = completedCount * LEVEL_THREE_TASK_BONUS;
+    missionScore += bonus;
+    updateScoreHud();
+    const taskLabel = completedCount === 1 ? "TASK COMPLETE" : `${completedCount} TASKS COMPLETE`;
+    showScoreToast(`${taskLabel} +${bonus}`, time);
+  }
 }
 
 function updateMissionTimer() {
@@ -961,15 +1037,20 @@ function findPickupPosition(placed, minDimension, hole, pickupSpacing = 0.095) {
   let y = 0.5;
   let positionFound = false;
 
-  const isClearOfExistingPickups = (candidateX, candidateY) =>
+  const isClearOfExistingPickups = (candidateX, candidateY, spacing = pickupSpacing) =>
     placed.every(
       (item) =>
         Math.hypot((candidateX - item.x) * width, (candidateY - item.y) * height) >
-        minDimension * pickupSpacing,
+        minDimension * spacing,
     );
   const isClearOfMissionUi = (candidateX, candidateY) =>
-    !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.045);
-  const isValidPosition = (candidateX, candidateY, requireClearPath) => {
+    !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.035);
+  const isValidPosition = (
+    candidateX,
+    candidateY,
+    requireClearPath,
+    minimumPickupSpacing = pickupSpacing,
+  ) => {
     const startDistance = Math.hypot(
       (candidateX - player.x) * width,
       (candidateY - player.y) * height,
@@ -983,7 +1064,7 @@ function findPickupPosition(placed, minDimension, hole, pickupSpacing = 0.095) {
       startDistance <= minDimension * 0.12 ||
       destinationDistance <= minDimension * 0.11 ||
       holeDistance <= minDimension * 0.38 ||
-      !isClearOfExistingPickups(candidateX, candidateY) ||
+      !isClearOfExistingPickups(candidateX, candidateY, minimumPickupSpacing) ||
       !isClearOfMissionUi(candidateX, candidateY)
     ) {
       return false;
@@ -1035,6 +1116,26 @@ function findPickupPosition(placed, minDimension, hole, pickupSpacing = 0.095) {
     }
   }
 
+  for (let row = 0; !positionFound && row <= 48; row += 1) {
+    for (let column = 0; column <= 48; column += 1) {
+      const candidateX = 0.04 + (column / 48) * 0.92;
+      const candidateY = 0.06 + (row / 48) * 0.88;
+      if (
+        isValidPosition(
+          candidateX,
+          candidateY,
+          false,
+          Math.min(pickupSpacing, 0.06),
+        )
+      ) {
+        x = candidateX;
+        y = candidateY;
+        positionFound = true;
+        break;
+      }
+    }
+  }
+
   if (!positionFound) {
     throw new Error("Unable to place a visible collectible.");
   }
@@ -1065,8 +1166,13 @@ function pointIsCoveredByMissionUi(x, y, padding) {
   const pointX = canvasBounds.left + x * width;
   const pointY = canvasBounds.top + y * height;
   const rectangles = [missionCard.getBoundingClientRect()];
+  if (!levelTaskPanel.hidden) {
+    rectangles.push(levelTaskPanel.getBoundingClientRect());
+  }
   if (touchControls.getClientRects().length) {
-    rectangles.push(touchControls.getBoundingClientRect());
+    touchControls.querySelectorAll(".touch-control").forEach((control) => {
+      rectangles.push(control.getBoundingClientRect());
+    });
   }
 
   return rectangles.some(
@@ -1974,6 +2080,7 @@ function updatePlayer(delta, time) {
     updateShiftingGates(time);
     updateScoring(delta, time);
     updatePowerupPickups(time);
+    updateLevelThreeTasks(time);
     missionTimeRemaining = Math.max(0, missionTimeRemaining - delta);
     updateMissionTimer();
     if (!updateSurvival(delta, time) && missionTimeRemaining === 0) {
@@ -2248,12 +2355,14 @@ function showMenu() {
   checkpoints = [];
   missionScore = 0;
   survivalScoreRemainder = 0;
+  completedLevelThreeTasks = new Set();
   missionTimeRemaining = getLevelConfig().missionTimeLimitSeconds * 1000;
   updateMissionTimer();
   scoreToastUntil = 0;
   scoreToast.hidden = true;
   updatePowerupHud(performance.now());
   updateScoreHud();
+  updateLevelThreeTasks(performance.now());
   updateMissionHud(0, false);
   victoryScreen.hidden = true;
   gameOverScreen.hidden = true;
@@ -2284,6 +2393,7 @@ function startMission() {
   integrity = 100;
   missionScore = 0;
   survivalScoreRemainder = 0;
+  completedLevelThreeTasks = new Set();
   collectionEffects = [];
   powerupPickups = [];
   activePowerups = {};
@@ -2303,6 +2413,7 @@ function startMission() {
   menuScreen.hidden = true;
   missionScreen.hidden = false;
   missionScreen.dataset.sector = String(selectedSector);
+  levelTaskPanel.hidden = selectedSector !== 3;
   missionSector.textContent = formatSector(selectedSector);
   missionDescription.textContent = getLevelConfig().description;
   checkpoints = createCheckpoints();
@@ -2312,6 +2423,7 @@ function startMission() {
   powerupPickups = createPowerupPickups();
   scoreToast.hidden = true;
   updateScoreHud();
+  updateLevelThreeTasks(missionStartedAt);
   updateMissionHud(0, false);
   systemStatus.textContent = "MISSION IN PROGRESS";
   startAnimation();
@@ -2331,7 +2443,8 @@ function renderLevelOptions() {
     const number = document.createElement("span");
     number.textContent = formatSector(sector);
     option.append(number);
-    const levelLabel = sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : "";
+    const levelLabel =
+      sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : sector === 3 ? "EXPERT" : "";
     const levelBadge = document.createElement("span");
     levelBadge.className = "level-badge";
     if (sector === 2) {
@@ -2350,7 +2463,14 @@ function updateSelectedSector() {
     const sector = Number(option.dataset.sector);
     const isSelected = sector === selectedSector;
     const isUnlocked = sector <= unlockedLevel;
-    const label = sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : "";
+    const label =
+      sector === 1 ? "BEGINNER" : sector === 2 ? "CHALLENGE" : sector === 3 ? "EXPERT" : "";
+    const lockReason =
+      sector === 2
+        ? "Complete Level 1 to unlock."
+        : sector === 3
+          ? "Complete Level 2 to unlock."
+          : "Coming soon.";
     const badge = option.querySelector(".level-badge");
     option.disabled = !isUnlocked;
     option.classList.toggle("is-locked", !isUnlocked);
@@ -2360,15 +2480,11 @@ function updateSelectedSector() {
       "aria-label",
       isUnlocked
         ? `Level ${formatSector(sector)}${label ? ` - ${label}` : ""}`
-        : `Level ${formatSector(sector)} locked. ${
-            sector === 2 ? "Complete Level 1 to unlock." : "Coming soon."
-          }`,
+        : `Level ${formatSector(sector)} locked. ${lockReason}`,
     );
     option.title = isUnlocked
       ? `Level ${formatSector(sector)}${label ? ` - ${label}` : ""}`
-      : sector === 2
-        ? "Complete Level 1 to unlock."
-        : "Coming soon.";
+      : lockReason;
     badge.textContent = isUnlocked ? label : "LOCKED";
     badge.classList.toggle("is-locked", !isUnlocked);
     badge.classList.toggle("is-challenge", sector === 2);

@@ -173,6 +173,36 @@
                 </button>
               </div>
             </div>
+            <div
+              class="level-task-panel"
+              id="level-task-panel"
+              role="group"
+              aria-label="Level 3 optional tasks"
+              hidden
+            >
+              <div class="level-task-heading" id="level-task-heading">
+                <span>OPTIONAL TASKS</span>
+                <span>+300 EACH</span>
+              </div>
+              <ul class="level-task-list">
+                <li class="level-task-item" id="level-task-crystals" aria-label="Collect crystals: 0 of 3">
+                  <span>COLLECT CRYSTALS</span>
+                  <strong id="level-task-crystals-progress">0/3</strong>
+                </li>
+                <li
+                  class="level-task-item"
+                  id="level-task-checkpoints"
+                  aria-label="Reach checkpoints: 0 of 3"
+                >
+                  <span>REACH CHECKPOINTS</span>
+                  <strong id="level-task-checkpoints-progress">0/3</strong>
+                </li>
+                <li class="level-task-item" id="level-task-powerups" aria-label="Collect power-ups: 0 of 3">
+                  <span>COLLECT POWER-UPS</span>
+                  <strong id="level-task-powerups-progress">0/3</strong>
+                </li>
+              </ul>
+            </div>
             <div class="touch-controls" id="touch-controls" role="group" aria-label="Touch flight controls">
               <button type="button" class="touch-control" data-flight-control="up" aria-label="Move up">↑</button>
               <button type="button" class="touch-control" data-flight-control="left" aria-label="Move left">←</button>
@@ -290,7 +320,7 @@
         <li><span class="instruction-number">05</span> Avoid rocks and closed gates; impacts damage your hull.</li>
         <li><span class="instruction-number">06</span> Reach the glowing cyan exit portal before the countdown expires.</li>
         <li><span class="instruction-number">07</span> Pause anytime to resume, restart, or return to the main menu.</li>
-        <li><span class="instruction-number">08</span> Complete Level 1 to unlock Level 2. Your unlock and best score are saved in this browser.</li>
+        <li><span class="instruction-number">08</span> Complete Levels 1 and 2 in order to unlock Level 3. Complete its optional tasks for bonus points; progress and your best score are saved in this browser.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>
@@ -304,7 +334,7 @@
         <button class="dialog-close" type="button" aria-label="Close dialog" data-close-dialog>×</button>
       </div>
       <p class="dialog-intro">
-        Level 1 is available now. Complete it to unlock Level 2; additional levels are coming soon.
+        Level 1 is available now. Complete it to unlock Level 2, then complete Level 2 to unlock Level 3. Additional levels are coming soon.
       </p>
       <div class="level-grid" id="level-grid" aria-label="Available sectors"></div>
     </dialog>
