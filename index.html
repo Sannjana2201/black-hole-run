@@ -30,7 +30,7 @@
           <canvas
             id="game-canvas"
             role="img"
-            aria-label="A small spacecraft navigates layered stars and planets, avoiding a glowing black hole and aiming for a safe zone."
+            aria-label="A small spacecraft dodges moving asteroids and floating debris, avoids a glowing black hole, and aims for a safe zone."
           >
             Your browser does not support canvas.
           </canvas>
@@ -78,7 +78,9 @@
             <div class="mission-card">
               <p class="eyebrow">SECTOR <span id="mission-sector">01</span> / 09</p>
               <h1 id="mission-title">Mission in progress<span>.</span></h1>
-              <p class="mission-description">Avoid the black hole and reach the safe zone.</p>
+              <p class="mission-description">
+                Dodge drifting asteroids and debris, avoid the black hole, and reach the safe zone.
+              </p>
               <div class="mission-meters">
                 <div class="mission-meter">
                   <div class="meter-label">
@@ -159,12 +161,14 @@
         <button class="dialog-close" type="button" aria-label="Close dialog" data-close-dialog>×</button>
       </div>
       <p class="dialog-intro">
-        Pick a sector, then launch your mission. Avoid the black hole and make it to the safe zone.
+        Pick a sector and launch your mission. Dodge drifting space rocks, avoid the black hole,
+        and make it to the safe zone.
       </p>
       <ul class="instruction-list">
         <li><span class="instruction-number">01</span> Steer with the arrow keys or WASD.</li>
         <li><span class="instruction-number">02</span> On mobile, hold a directional button or swipe to steer.</li>
-        <li><span class="instruction-number">03</span> Stay clear of the black hole; reach the glowing safe zone.</li>
+        <li><span class="instruction-number">03</span> Avoid asteroids and floating debris; impacts damage your hull.</li>
+        <li><span class="instruction-number">04</span> Stay clear of the black hole and reach the glowing safe zone.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>

@@ -4,6 +4,13 @@ const context = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
+const OBSTACLE_HIT_DAMAGE = 18;
+const OBSTACLE_IMPACT_DURATION = 900;
+const OBSTACLE_PALETTES = {
+  asteroid: { light: "#b9a694", middle: "#6c626c", dark: "#302d3d", edge: "#c6b7a5" },
+  rock: { light: "#a6abc0", middle: "#62687f", dark: "#292d41", edge: "#aeb4ce" },
+  debris: { light: "#a1f2eb", middle: "#4b8a98", dark: "#273a53", edge: "#a4fff2" },
+};
 const menuScreen = document.querySelector("#menu-screen");
 const missionScreen = document.querySelector("#mission-screen");
 const systemStatus = document.querySelector("#system-status-text");
@@ -42,6 +49,8 @@ let missionStartedAt = null;
 let missionEndedAt = null;
 let missionState = "ready";
 let integrity = 100;
+let obstacles = [];
+let obstacleImpactUntil = 0;
 const pressedKeys = new Set();
 const pressedControls = new Set();
 const player = {
@@ -372,13 +381,15 @@ function getGravityFieldRadius(progress) {
   return Math.min(width, height) * (0.9 + progress * 0.55);
 }
 
-function updateMissionHud(progress, inDanger) {
+function updateMissionHud(progress, inDanger, hasImpact = false) {
   const integrityPercent = Math.round(integrity);
   const gravityPercent = Math.round(progress * 100);
   const level = progress < 0.34 ? "LOW" : progress < 0.67 ? "RISING" : "HIGH";
   let warning = "";
   if (inDanger) {
     warning = "GRAVITY CRITICAL — STEER AWAY";
+  } else if (hasImpact) {
+    warning = "OBSTACLE IMPACT — HULL DAMAGED";
   } else if (integrityPercent <= 25) {
     warning = "HULL CRITICAL — REACH THE SAFE ZONE";
   } else if (progress >= 0.67) {
@@ -395,9 +406,11 @@ function updateMissionHud(progress, inDanger) {
   gravityMeter.setAttribute("aria-valuenow", String(gravityPercent));
   missionScreen.dataset.gravityLevel = level.toLowerCase();
   missionScreen.classList.toggle("in-danger", inDanger);
+  missionScreen.classList.toggle("has-impact", hasImpact);
 
   missionAlert.hidden = !warning;
   missionAlert.classList.toggle("is-danger", inDanger);
+  missionAlert.classList.toggle("is-impact", hasImpact && !inDanger);
   if (missionAlert.textContent !== warning) {
     missionAlert.textContent = warning;
   }
@@ -408,6 +421,7 @@ function finishMission(succeeded, time) {
   missionEndedAt = time;
   clearFlightInput();
   missionScreen.classList.remove("in-danger");
+  missionScreen.classList.remove("has-impact");
   missionAlert.hidden = true;
   missionResult.classList.toggle("is-success", succeeded);
   resultEyebrow.textContent = succeeded ? "SAFE ZONE REACHED" : "HULL INTEGRITY LOST";
@@ -435,8 +449,14 @@ function updateSurvival(delta, time) {
   const inDanger = distanceToHole < minDimension * 0.36;
 
   if (distanceToDestination < minDimension * 0.075) {
-    updateMissionHud(getGravityProgress(time), false);
+    updateMissionHud(getGravityProgress(time), false, time < obstacleImpactUntil);
     finishMission(true, time);
+    return true;
+  }
+
+  if (integrity === 0) {
+    updateMissionHud(getGravityProgress(time), inDanger, time < obstacleImpactUntil);
+    finishMission(false, time);
     return true;
   }
 
@@ -447,12 +467,130 @@ function updateSurvival(delta, time) {
     integrity = Math.min(100, integrity + seconds * 5);
   }
 
-  updateMissionHud(getGravityProgress(time), inDanger);
+  updateMissionHud(getGravityProgress(time), inDanger, time < obstacleImpactUntil);
   if (integrity === 0) {
     finishMission(false, time);
     return true;
   }
   return false;
+}
+
+function createObstacles() {
+  const minDimension = Math.min(width, height);
+  if (!minDimension) {
+    obstacles = [];
+    return;
+  }
+
+  const count = Math.max(7, Math.min(12, Math.round(minDimension / 70)));
+  const types = ["asteroid", "rock", "debris"];
+  const placed = [];
+  for (let index = 0; index < count; index += 1) {
+    const type = types[index % types.length];
+    const radiusFactor = 0.026 + Math.random() * 0.024;
+    const radius = radiusFactor * minDimension;
+    let x = 0.5;
+    let y = 0.5;
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      x = 0.04 + Math.random() * 0.92;
+      y = 0.06 + Math.random() * 0.88;
+      const startDistance = Math.hypot((x - 0.25) * width, (y - 0.72) * height);
+      const destinationDistance = Math.hypot((x - 0.9) * width, (y - 0.72) * height);
+      const clearStart = startDistance > minDimension * 0.17 + radius;
+      const clearDestination = destinationDistance > minDimension * 0.14 + radius;
+      const clearOtherObstacles = placed.every(
+        (other) =>
+          Math.hypot((x - other.x) * width, (y - other.y) * height) >
+          minDimension * 0.09 + radius,
+      );
+      if (clearStart && clearDestination && clearOtherObstacles) {
+        break;
+      }
+    }
+
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.055 + Math.random() * 0.09;
+    const sides =
+      type === "debris" ? 5 + Math.floor(Math.random() * 3) : 8 + Math.floor(Math.random() * 5);
+    const shape = Array.from({ length: sides }, () => 0.72 + Math.random() * 0.28);
+    const craters =
+      type === "debris"
+        ? []
+        : Array.from({ length: 2 }, () => ({
+          angle: Math.random() * Math.PI * 2,
+          distance: Math.random() * 0.36,
+          size: 0.08 + Math.random() * 0.08,
+        }));
+
+    placed.push({
+      type,
+      x,
+      y,
+      radiusFactor,
+      speedX: Math.cos(angle) * speed,
+      speedY: Math.sin(angle) * speed,
+      rotation: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.9,
+      shape,
+      craters,
+      touching: false,
+      flashUntil: 0,
+    });
+  }
+  obstacles = placed;
+}
+
+function obstacleCollidesWithPlayer(obstacle, time) {
+  const minDimension = Math.min(width, height);
+  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
+  const deltaX = obstacle.x * width - player.x * width;
+  const deltaY = obstacle.y * height - (player.y * height + bob);
+  const cosine = Math.cos(player.bank);
+  const sine = Math.sin(player.bank);
+  const localX = deltaX * cosine + deltaY * sine;
+  const localY = -deltaX * sine + deltaY * cosine;
+  const halfLength = 32 * scale;
+  const halfHeight = 18 * scale;
+  const closestX = Math.max(-halfLength, Math.min(halfLength, localX));
+  const closestY = Math.max(-halfHeight, Math.min(halfHeight, localY));
+  const distanceX = localX - closestX;
+  const distanceY = localY - closestY;
+  const radius = obstacle.radiusFactor * minDimension;
+
+  return distanceX * distanceX + distanceY * distanceY <= radius * radius;
+}
+
+function updateObstacles(delta, time) {
+  if (missionState !== "active") {
+    return;
+  }
+
+  const seconds = delta / 1000;
+  const minDimension = Math.min(width, height);
+  obstacles.forEach((obstacle) => {
+    obstacle.x += (obstacle.speedX * minDimension * seconds) / width;
+    obstacle.y += (obstacle.speedY * minDimension * seconds) / height;
+    if (!reducedMotion.matches) {
+      obstacle.rotation += obstacle.spin * seconds;
+    }
+
+    const radiusX = (obstacle.radiusFactor * minDimension) / width;
+    const radiusY = (obstacle.radiusFactor * minDimension) / height;
+    if (obstacle.x < -radiusX) obstacle.x = 1 + radiusX;
+    if (obstacle.x > 1 + radiusX) obstacle.x = -radiusX;
+    if (obstacle.y < -radiusY) obstacle.y = 1 + radiusY;
+    if (obstacle.y > 1 + radiusY) obstacle.y = -radiusY;
+
+    const colliding = obstacleCollidesWithPlayer(obstacle, time);
+    if (colliding && !obstacle.touching) {
+      integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
+      obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
+      obstacle.flashUntil = time + 260;
+    }
+    obstacle.touching = colliding;
+  });
 }
 
 function drawGravityField(time) {
@@ -537,6 +675,89 @@ function drawSafeDestination(time) {
   context.textAlign = "center";
   context.fillText("SAFE ZONE", 0, radius * 2.45);
   context.restore();
+}
+
+function drawObstacles(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  obstacles.forEach((obstacle) => {
+    const radius = obstacle.radiusFactor * minDimension;
+    const palette = OBSTACLE_PALETTES[obstacle.type];
+    const flashing = time < obstacle.flashUntil;
+
+    context.save();
+    context.translate(obstacle.x * width, obstacle.y * height);
+    context.rotate(obstacle.rotation);
+
+    const fill = context.createRadialGradient(
+      -radius * 0.28,
+      -radius * 0.34,
+      radius * 0.04,
+      0,
+      0,
+      radius,
+    );
+    fill.addColorStop(0, flashing ? "#ffe2ab" : palette.light);
+    fill.addColorStop(0.42, palette.middle);
+    fill.addColorStop(1, palette.dark);
+    context.fillStyle = fill;
+    context.strokeStyle = flashing ? "#fff0cb" : palette.edge;
+    context.lineWidth = Math.max(1, radius * 0.08);
+    context.shadowColor = flashing ? "#ffb46f" : palette.edge;
+    context.shadowBlur = flashing ? radius * 0.9 : radius * 0.24;
+
+    context.beginPath();
+    obstacle.shape.forEach((point, index) => {
+      const angle = (index / obstacle.shape.length) * Math.PI * 2;
+      const x = Math.cos(angle) * radius * point;
+      const y = Math.sin(angle) * radius * point;
+      if (index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    });
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+
+    obstacle.craters.forEach((crater) => {
+      const x = Math.cos(crater.angle) * radius * crater.distance;
+      const y = Math.sin(crater.angle) * radius * crater.distance;
+      context.fillStyle = "rgba(12, 14, 27, 0.34)";
+      context.beginPath();
+      context.arc(x, y, radius * crater.size, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "rgba(226, 218, 210, 0.2)";
+      context.lineWidth = Math.max(0.7, radius * 0.035);
+      context.beginPath();
+      context.arc(
+        x - radius * crater.size * 0.12,
+        y - radius * crater.size * 0.12,
+        radius * crater.size * 0.8,
+        Math.PI * 1.05,
+        Math.PI * 1.85,
+      );
+      context.stroke();
+    });
+
+    if (obstacle.type === "debris") {
+      context.strokeStyle = "rgba(202, 255, 246, 0.46)";
+      context.lineWidth = Math.max(0.8, radius * 0.045);
+      context.beginPath();
+      context.moveTo(-radius * 0.38, -radius * 0.12);
+      context.lineTo(radius * 0.34, radius * 0.18);
+      context.moveTo(-radius * 0.12, radius * 0.4);
+      context.lineTo(radius * 0.14, -radius * 0.34);
+      context.stroke();
+    }
+
+    context.restore();
+  });
 }
 
 function drawBlackHole(time) {
@@ -746,6 +967,7 @@ function updatePlayer(delta, time) {
   if (!input.y && Math.abs(player.velocityY) < 0.0005) player.velocityY = 0;
   constrainPlayer();
   if (missionState === "active") {
+    updateObstacles(delta, time);
     updateSurvival(delta, time);
   }
 }
@@ -842,6 +1064,7 @@ function drawScene(time, delta) {
   drawSafeDestination(time);
   drawShootingStar(time);
   drawPlanets(time);
+  drawObstacles(time);
   drawBlackHole(time);
   drawShip(time);
 
@@ -894,6 +1117,8 @@ function showMenu() {
   missionEndedAt = null;
   missionState = "ready";
   integrity = 100;
+  obstacles = [];
+  obstacleImpactUntil = 0;
   updateMissionHud(0, false);
   missionResult.hidden = true;
   menuScreen.hidden = false;
@@ -910,11 +1135,14 @@ function startMission() {
   player.y = 0.72;
   player.facing = 1;
   integrity = 100;
+  obstacleImpactUntil = 0;
+  createObstacles();
   missionStartedAt = performance.now();
   missionEndedAt = null;
   missionState = "active";
   missionResult.hidden = true;
   missionScreen.classList.remove("in-danger");
+  missionScreen.classList.remove("has-impact");
   updateMissionHud(0, false);
   menuScreen.hidden = true;
   missionScreen.hidden = false;
