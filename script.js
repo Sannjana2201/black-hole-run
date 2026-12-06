@@ -14,9 +14,19 @@ const CRYSTAL_PICKUP_COUNT = 3;
 const COLLECTION_EFFECT_DURATION = 520;
 const OBSTACLE_HIT_DAMAGE = 18;
 const OBSTACLE_IMPACT_DURATION = 900;
+const POWERUP_DURATION = 8000;
+const POWERUP_PICKUP_RADIUS_FACTOR = 0.03;
+const POWERUP_PICKUP_SPACING = 0.085;
+const POWERUP_SPEED_MULTIPLIER = 1.5;
+const GRAVITY_RESISTANCE_MULTIPLIER = 0.35;
 const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
 const LEVEL_TWO_GATE_X_POSITIONS = [0.5, 0.8];
 const LEVEL_TWO_GATE_GAP_HALF_HEIGHT = 0.14;
+const POWERUP_TYPES = Object.freeze({
+  shield: Object.freeze({ label: "SHIELD", color: "#78f7e7" }),
+  speedBoost: Object.freeze({ label: "SPEED BOOST", color: "#ffd27a" }),
+  gravityResistance: Object.freeze({ label: "GRAVITY RESIST", color: "#b9a1ff" }),
+});
 const DEFAULT_MISSION_DESCRIPTION =
   "Dodge asteroids, collect stars and checkpoints, avoid the black hole, and reach the glowing exit portal.";
 const DEFAULT_LEVEL_CONFIG = Object.freeze({
@@ -95,6 +105,12 @@ const resultDescription = document.querySelector("#result-description");
 const finalScore = document.querySelector("#final-score");
 const scoreValue = document.querySelector("#score-value");
 const crystalProgress = document.querySelector("#crystal-progress");
+const powerupStatus = document.querySelector("#powerup-status");
+const powerupIndicators = {
+  shield: document.querySelector("#shield-indicator"),
+  speedBoost: document.querySelector("#speed-boost-indicator"),
+  gravityResistance: document.querySelector("#gravity-resistance-indicator"),
+};
 const missionTimer = document.querySelector("#mission-timer");
 const missionTimerDisplay = document.querySelector("#mission-timer-display");
 const starProgress = document.querySelector("#star-progress");
@@ -121,6 +137,8 @@ let shiftingGates = [];
 let obstacleImpactUntil = 0;
 let collectibles = [];
 let collectionEffects = [];
+let powerupPickups = [];
+let activePowerups = {};
 let checkpoints = [];
 let missionScore = 0;
 let survivalScoreRemainder = 0;
@@ -532,6 +550,64 @@ function showScoreToast(message, time) {
   scoreToastUntil = time + 1200;
 }
 
+function isPowerupActive(type, time) {
+  return activePowerups[type] > time;
+}
+
+function updatePowerupHud(time) {
+  let activeCount = 0;
+
+  Object.entries(POWERUP_TYPES).forEach(([type, powerup]) => {
+    const remaining = (activePowerups[type] || 0) - time;
+    const indicator = powerupIndicators[type];
+    if (remaining <= 0) {
+      delete activePowerups[type];
+      if (!indicator.hidden) {
+        indicator.hidden = true;
+      }
+      return;
+    }
+
+    activeCount += 1;
+    const secondsRemaining = Math.ceil(remaining / 1000);
+    const text = `${powerup.label} ${secondsRemaining}s`;
+    const accessibleLabel = `${powerup.label} active for ${secondsRemaining} seconds`;
+    if (indicator.textContent !== text) {
+      indicator.textContent = text;
+      indicator.setAttribute("aria-label", accessibleLabel);
+    }
+    if (indicator.hidden) {
+      indicator.hidden = false;
+    }
+  });
+
+  const shouldHide = activeCount === 0;
+  if (powerupStatus.hidden !== shouldHide) {
+    powerupStatus.hidden = shouldHide;
+  }
+}
+
+function updatePowerupPickups(time) {
+  powerupPickups.forEach((pickup) => {
+    if (
+      pickup.collected ||
+      !circleCollidesWithShip(
+        pickup.x * width,
+        pickup.y * height,
+        pickup.radiusFactor * Math.min(width, height),
+        time,
+      )
+    ) {
+      return;
+    }
+
+    pickup.collected = true;
+    activePowerups[pickup.type] = time + POWERUP_DURATION;
+    showScoreToast(`${POWERUP_TYPES[pickup.type].label} ACTIVE`, time);
+  });
+  updatePowerupHud(time);
+}
+
 function createCollectionEffect(item, time) {
   return {
     x: item.x,
@@ -601,10 +677,10 @@ function updateSurvival(delta, time) {
     return true;
   }
 
-  if (inDanger) {
+  if (inDanger && !isPowerupActive("shield", time)) {
     const danger = 1 - distanceToHole / (minDimension * 0.36);
     integrity = Math.max(0, integrity - seconds * (9 + danger * 27));
-  } else {
+  } else if (!inDanger) {
     integrity = Math.min(100, integrity + seconds * 5);
   }
 
@@ -742,7 +818,32 @@ function createCollectibles() {
   return placed;
 }
 
-function findPickupPosition(placed, minDimension, hole) {
+function createPowerupPickups() {
+  const minDimension = Math.min(width, height);
+  const hole = getBlackHolePosition();
+  const placed = [];
+
+  Object.keys(POWERUP_TYPES).forEach((type) => {
+    const position = findPickupPosition(
+      [...collectibles, ...placed],
+      minDimension,
+      hole,
+      POWERUP_PICKUP_SPACING,
+    );
+    placed.push({
+      ...position,
+      type,
+      radiusFactor: POWERUP_PICKUP_RADIUS_FACTOR,
+      phase: Math.random() * Math.PI * 2,
+      rotation: Math.random() * Math.PI * 2,
+      collected: false,
+    });
+  });
+
+  return placed;
+}
+
+function findPickupPosition(placed, minDimension, hole, pickupSpacing = 0.095) {
   let x = 0.5;
   let y = 0.5;
   let positionFound = false;
@@ -751,7 +852,7 @@ function findPickupPosition(placed, minDimension, hole) {
     placed.every(
       (item) =>
         Math.hypot((candidateX - item.x) * width, (candidateY - item.y) * height) >
-        minDimension * 0.095,
+        minDimension * pickupSpacing,
     );
   const isClearOfMissionUi = (candidateX, candidateY) =>
     !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.045);
@@ -999,9 +1100,11 @@ function updateObstacles(delta, time) {
 
     const colliding = obstacleCollidesWithPlayer(obstacle, time);
     if (colliding && !obstacle.touching) {
-      integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
-      obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
-      obstacle.flashUntil = time + 260;
+      if (!isPowerupActive("shield", time)) {
+        integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
+        obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
+        obstacle.flashUntil = time + 260;
+      }
     }
     obstacle.touching = colliding;
   });
@@ -1020,7 +1123,7 @@ function updateShiftingGates(time) {
       Math.abs(player.y - gapCenter) > LEVEL_TWO_GATE_GAP_HALF_HEIGHT - shipHalfHeight;
     const colliding = overlapsGate && outsideOpening;
 
-    if (colliding && !gate.touching) {
+    if (colliding && !gate.touching && !isPowerupActive("shield", time)) {
       integrity = Math.max(0, integrity - OBSTACLE_HIT_DAMAGE);
       obstacleImpactUntil = time + OBSTACLE_IMPACT_DURATION;
     }
@@ -1419,6 +1522,78 @@ function drawCollectibles(time) {
   });
 }
 
+function drawPowerupPickups(time) {
+  if (missionStartedAt === null) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  powerupPickups.forEach((pickup) => {
+    if (pickup.collected) {
+      return;
+    }
+
+    const radius = pickup.radiusFactor * minDimension;
+    const powerup = POWERUP_TYPES[pickup.type];
+    const rotation = reducedMotion.matches ? pickup.rotation : pickup.rotation + time * 0.00028;
+    const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 300 + pickup.phase) + 1) * 0.12;
+
+    context.save();
+    context.translate(pickup.x * width, pickup.y * height);
+    context.rotate(rotation);
+    context.shadowColor = powerup.color;
+    context.shadowBlur = radius * 1.1;
+    const glow = context.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius * (2.5 + pulse));
+    glow.addColorStop(0, powerup.color);
+    glow.addColorStop(0.35, "rgba(91, 94, 172, 0.24)");
+    glow.addColorStop(1, "rgba(91, 94, 172, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, radius * (2.5 + pulse), 0, Math.PI * 2);
+    context.fill();
+
+    context.lineWidth = Math.max(1.2, radius * 0.11);
+    context.strokeStyle = powerup.color;
+    context.fillStyle = "rgba(13, 16, 38, 0.9)";
+    context.beginPath();
+    context.arc(0, 0, radius * 0.78, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+    context.lineWidth = Math.max(1.4, radius * 0.12);
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.beginPath();
+
+    if (pickup.type === "shield") {
+      context.moveTo(0, -radius * 0.52);
+      context.lineTo(radius * 0.4, -radius * 0.31);
+      context.lineTo(radius * 0.34, radius * 0.18);
+      context.lineTo(0, radius * 0.53);
+      context.lineTo(-radius * 0.34, radius * 0.18);
+      context.lineTo(-radius * 0.4, -radius * 0.31);
+      context.closePath();
+      context.stroke();
+    } else if (pickup.type === "speedBoost") {
+      context.moveTo(radius * 0.08, -radius * 0.55);
+      context.lineTo(-radius * 0.3, radius * 0.03);
+      context.lineTo(-radius * 0.03, radius * 0.03);
+      context.lineTo(-radius * 0.14, radius * 0.55);
+      context.lineTo(radius * 0.34, -radius * 0.12);
+      context.lineTo(radius * 0.08, -radius * 0.12);
+      context.closePath();
+      context.stroke();
+    } else {
+      context.arc(0, 0, radius * 0.38, -Math.PI * 0.68, Math.PI * 0.68);
+      context.moveTo(radius * 0.18, radius * 0.28);
+      context.lineTo(radius * 0.42, radius * 0.3);
+      context.lineTo(radius * 0.34, radius * 0.08);
+    }
+    context.stroke();
+    context.restore();
+  });
+}
+
 function drawCollectionEffects(time) {
   collectionEffects = collectionEffects.filter(
     (effect) => time - effect.startedAt < COLLECTION_EFFECT_DURATION,
@@ -1621,9 +1796,11 @@ function updatePlayer(delta, time) {
     return;
   }
 
+  updatePowerupHud(time);
   const seconds = delta / 1000;
   const input = getFlightInput();
-  const speed = Math.min(width, height) * 0.68;
+  const speedMultiplier = isPowerupActive("speedBoost", time) ? POWERUP_SPEED_MULTIPLIER : 1;
+  const speed = Math.min(width, height) * 0.68 * speedMultiplier;
   const easing = 1 - Math.exp(-(input.x || input.y ? 8 : 4.5) * seconds);
   const targetVelocityX = (input.x * speed) / width;
   const targetVelocityY = (input.y * speed) / height;
@@ -1641,8 +1818,15 @@ function updatePlayer(delta, time) {
 
     if (distance > 0 && distance < fieldRadius) {
       const falloff = 1 - distance / fieldRadius;
-        const acceleration =
-          Math.min(width, height) * getLevelConfig().gravityAccelerationFactor * progress * falloff;
+      const resistance = isPowerupActive("gravityResistance", time)
+        ? GRAVITY_RESISTANCE_MULTIPLIER
+        : 1;
+      const acceleration =
+        Math.min(width, height) *
+        getLevelConfig().gravityAccelerationFactor *
+        progress *
+        falloff *
+        resistance;
       player.velocityX += ((deltaX / distance) * acceleration * seconds) / width;
       player.velocityY += ((deltaY / distance) * acceleration * seconds) / height;
     }
@@ -1669,6 +1853,7 @@ function updatePlayer(delta, time) {
     updateObstacles(delta, time);
     updateShiftingGates(time);
     updateScoring(delta, time);
+    updatePowerupPickups(time);
     missionTimeRemaining = Math.max(0, missionTimeRemaining - delta);
     updateMissionTimer();
     if (!updateSurvival(delta, time) && missionTimeRemaining === 0) {
@@ -1681,6 +1866,7 @@ function drawShip(time) {
   const scale = Math.max(0.7, Math.min(1.15, width / 850));
   const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
   const enginePulse = reducedMotion.matches ? 0.9 : 0.78 + (Math.sin(time / 85) + 1) * 0.14;
+  const speedBoostActive = isPowerupActive("speedBoost", time);
   const speedRatio = Math.min(
     1,
     Math.hypot(player.velocityX * width, player.velocityY * height) /
@@ -1695,9 +1881,18 @@ function drawShip(time) {
 
   const flameLength = 12 + enginePulse * 8 + speedRatio * 15;
   const flame = context.createLinearGradient(-30, 0, -30 - flameLength, 0);
-  flame.addColorStop(0, "rgba(255, 222, 255, 0.9)");
-  flame.addColorStop(0.32, "rgba(172, 129, 255, 0.8)");
-  flame.addColorStop(1, "rgba(81, 160, 255, 0)");
+  flame.addColorStop(
+    0,
+    speedBoostActive ? "rgba(255, 238, 164, 0.98)" : "rgba(255, 222, 255, 0.9)",
+  );
+  flame.addColorStop(
+    0.32,
+    speedBoostActive ? "rgba(255, 169, 82, 0.9)" : "rgba(172, 129, 255, 0.8)",
+  );
+  flame.addColorStop(
+    1,
+    speedBoostActive ? "rgba(255, 120, 69, 0)" : "rgba(81, 160, 255, 0)",
+  );
   context.fillStyle = flame;
   context.beginPath();
   context.moveTo(-26, -3.2);
@@ -1761,6 +1956,56 @@ function drawShip(time) {
   context.restore();
 }
 
+function drawPowerupAura(time) {
+  const shieldActive = isPowerupActive("shield", time);
+  const resistanceActive = isPowerupActive("gravityResistance", time);
+  if (!shieldActive && !resistanceActive) {
+    return;
+  }
+
+  const minDimension = Math.min(width, height);
+  const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
+  const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 160) + 1) * 0.04;
+  context.save();
+  context.translate(player.x * width, player.y * height + bob);
+
+  if (shieldActive) {
+    const radius = minDimension * (0.055 + pulse);
+    context.strokeStyle = POWERUP_TYPES.shield.color;
+    context.fillStyle = "rgba(120, 247, 231, 0.08)";
+    context.shadowColor = POWERUP_TYPES.shield.color;
+    context.shadowBlur = minDimension * 0.025;
+    context.lineWidth = Math.max(1.5, minDimension * 0.004);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.2, radius, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  }
+
+  if (resistanceActive) {
+    const radius = minDimension * (0.075 + pulse);
+    context.strokeStyle = POWERUP_TYPES.gravityResistance.color;
+    context.shadowColor = POWERUP_TYPES.gravityResistance.color;
+    context.shadowBlur = minDimension * 0.02;
+    context.lineWidth = Math.max(1, minDimension * 0.0025);
+    context.setLineDash(reducedMotion.matches ? [] : [5, 6]);
+    context.beginPath();
+    context.ellipse(
+      0,
+      0,
+      radius * 1.4,
+      radius,
+      reducedMotion.matches ? 0 : time * 0.0004,
+      0,
+      Math.PI * 2,
+    );
+    context.stroke();
+    context.setLineDash([]);
+  }
+
+  context.restore();
+}
+
 function drawScene(time, delta) {
   if (!width || !height) {
     return;
@@ -1777,8 +2022,10 @@ function drawScene(time, delta) {
   drawObstacles(time);
   drawCheckpoints(time);
   drawCollectibles(time);
+  drawPowerupPickups(time);
   drawBlackHole(time);
   drawShip(time);
+  drawPowerupAura(time);
   drawCollectionEffects(time);
 
   if (!reducedMotion.matches) {
@@ -1835,6 +2082,8 @@ function showMenu() {
   obstacleImpactUntil = 0;
   collectibles = [];
   collectionEffects = [];
+  powerupPickups = [];
+  activePowerups = {};
   checkpoints = [];
   missionScore = 0;
   survivalScoreRemainder = 0;
@@ -1842,6 +2091,7 @@ function showMenu() {
   updateMissionTimer();
   scoreToastUntil = 0;
   scoreToast.hidden = true;
+  updatePowerupHud(performance.now());
   updateScoreHud();
   updateMissionHud(0, false);
   missionResult.hidden = true;
@@ -1862,10 +2112,13 @@ function startMission() {
   missionScore = 0;
   survivalScoreRemainder = 0;
   collectionEffects = [];
+  powerupPickups = [];
+  activePowerups = {};
   obstacleImpactUntil = 0;
   scoreToastUntil = 0;
   scoreToast.hidden = true;
   missionStartedAt = performance.now();
+  updatePowerupHud(missionStartedAt);
   missionEndedAt = null;
   missionState = "active";
   missionTimeRemaining = getLevelConfig().missionTimeLimitSeconds * 1000;
@@ -1882,6 +2135,7 @@ function startMission() {
   shiftingGates = createShiftingGates();
   createObstacles();
   collectibles = createCollectibles();
+  powerupPickups = createPowerupPickups();
   scoreToast.hidden = true;
   updateScoreHud();
   updateMissionHud(0, false);

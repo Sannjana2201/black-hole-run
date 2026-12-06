@@ -894,6 +894,42 @@ h1 span {
   gap: 7px;
 }
 
+.powerup-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: -4px 0 12px;
+}
+
+.powerup-status[hidden],
+.powerup-indicator[hidden] {
+  display: none;
+}
+
+.powerup-indicator {
+  padding: 4px 6px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  background: rgb(12 14 32 / 82%);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-shadow: 0 0 8px currentcolor;
+}
+
+.shield-indicator {
+  color: #78f7e7;
+}
+
+.speed-boost-indicator {
+  color: #ffd27a;
+}
+
+.gravity-resistance-indicator {
+  color: #b9a1ff;
+}
+
 .meter-label {
   display: flex;
   align-items: center;
