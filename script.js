@@ -233,8 +233,8 @@ function resizeCanvas() {
   nextShootingStarTime = 3000;
   createGalaxyParticles();
 
-  if (reducedMotion.matches) {
-    drawScene(0, 0);
+  if (reducedMotion.matches || missionState === "paused") {
+    drawScene(performance.now() - pausedDuration, 0);
   }
 }
 
@@ -1893,11 +1893,16 @@ function isPlayerMoving() {
   return Math.abs(player.velocityX) > 0.0005 || Math.abs(player.velocityY) > 0.0005;
 }
 
+function getShipScale() {
+  const fitScale = Math.min(width / 850, height / 500);
+  return Math.max(0.6, Math.min(1.15, fitScale));
+}
+
 function constrainPlayer() {
   if (!width || !height) {
     return;
   }
-  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const scale = getShipScale();
   const marginX = (36 * scale + 8) / width;
   const marginY = (20 * scale + 8) / height;
   if (player.x < marginX || player.x > 1 - marginX) player.velocityX = 0;
@@ -1978,7 +1983,7 @@ function updatePlayer(delta, time) {
 }
 
 function drawShip(time) {
-  const scale = Math.max(0.7, Math.min(1.15, width / 850));
+  const scale = getShipScale();
   const bob = reducedMotion.matches ? 0 : Math.sin(time / 440) * 1.5;
   const enginePulse = reducedMotion.matches ? 0.9 : 0.78 + (Math.sin(time / 85) + 1) * 0.14;
   const speedBoostActive = isPowerupActive("speedBoost", time);
