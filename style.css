@@ -1019,6 +1019,10 @@ h1 span {
   letter-spacing: 0.08em;
 }
 
+.score-progress span:nth-child(2) {
+  color: #7fe6ff;
+}
+
 .score-progress span:last-child {
   color: #9debd9;
 }

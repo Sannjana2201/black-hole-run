@@ -7,8 +7,11 @@ const GRAVITY_ACCELERATION_FACTOR = 0.22;
 const MISSION_TIME_LIMIT_SECONDS = 60;
 const SURVIVAL_POINTS_PER_SECOND = 10;
 const STAR_PICKUP_POINTS = 100;
+const CRYSTAL_PICKUP_POINTS = 200;
 const CHECKPOINT_POINTS = 250;
 const STAR_PICKUP_COUNT = 5;
+const CRYSTAL_PICKUP_COUNT = 3;
+const COLLECTION_EFFECT_DURATION = 520;
 const OBSTACLE_HIT_DAMAGE = 18;
 const OBSTACLE_IMPACT_DURATION = 900;
 const CHECKPOINT_X_POSITIONS = [0.14, 0.48, 0.92];
@@ -91,6 +94,7 @@ const resultTitle = document.querySelector("#result-title");
 const resultDescription = document.querySelector("#result-description");
 const finalScore = document.querySelector("#final-score");
 const scoreValue = document.querySelector("#score-value");
+const crystalProgress = document.querySelector("#crystal-progress");
 const missionTimer = document.querySelector("#mission-timer");
 const missionTimerDisplay = document.querySelector("#mission-timer-display");
 const starProgress = document.querySelector("#star-progress");
@@ -116,6 +120,7 @@ let obstacles = [];
 let shiftingGates = [];
 let obstacleImpactUntil = 0;
 let collectibles = [];
+let collectionEffects = [];
 let checkpoints = [];
 let missionScore = 0;
 let survivalScoreRemainder = 0;
@@ -498,9 +503,15 @@ function formatScore(score) {
 
 function updateScoreHud() {
   scoreValue.textContent = formatScore(missionScore);
-  const starsCollected = collectibles.filter((item) => item.collected).length;
+  const starsCollected = collectibles.filter(
+    (item) => item.type === "star" && item.collected,
+  ).length;
+  const crystalsCollected = collectibles.filter(
+    (item) => item.type === "crystal" && item.collected,
+  ).length;
   const checkpointsReached = checkpoints.filter((item) => item.reached).length;
   starProgress.textContent = `STARS ${starsCollected}/${STAR_PICKUP_COUNT}`;
+  crystalProgress.textContent = `CRYSTALS ${crystalsCollected}/${CRYSTAL_PICKUP_COUNT}`;
   checkpointProgress.textContent = `CHECKPOINTS ${checkpointsReached}/${CHECKPOINT_X_POSITIONS.length}`;
 }
 
@@ -519,6 +530,19 @@ function showScoreToast(message, time) {
   scoreToast.textContent = message;
   scoreToast.hidden = false;
   scoreToastUntil = time + 1200;
+}
+
+function createCollectionEffect(item, time) {
+  return {
+    x: item.x,
+    y: item.y,
+    type: item.type,
+    startedAt: time,
+    particles: Array.from({ length: 8 }, (_, index) => ({
+      angle: (index / 8) * Math.PI * 2,
+      distance: 0.045 + (index % 2) * 0.018,
+    })),
+  };
 }
 
 function finishMission(succeeded, time, reason = "hull") {
@@ -692,100 +716,116 @@ function getShiftingGateGapCenter(gate, time) {
   return 0.66 + Math.sin(elapsed / 4800 + gate.phase) * 0.13;
 }
 
-function createStarPickups() {
+function createCollectibles() {
   const minDimension = Math.min(width, height);
   const hole = getBlackHolePosition();
   const placed = [];
-  for (let index = 0; index < STAR_PICKUP_COUNT; index += 1) {
-    let x = 0.5;
-    let y = 0.5;
-    let positionFound = false;
+  const pickupTypes = [
+    { type: "star", count: STAR_PICKUP_COUNT, radiusFactor: 0.022 },
+    { type: "crystal", count: CRYSTAL_PICKUP_COUNT, radiusFactor: 0.028 },
+  ];
 
-    const isClearOfExistingStars = (candidateX, candidateY) =>
-      placed.every(
-        (item) =>
-          Math.hypot((candidateX - item.x) * width, (candidateY - item.y) * height) >
-          minDimension * 0.1,
-      );
-    const isClearOfMissionUi = (candidateX, candidateY) =>
-      !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.045);
-    const isValidPosition = (candidateX, candidateY, requireClearPath) => {
-      const startDistance = Math.hypot(
-        (candidateX - player.x) * width,
-        (candidateY - player.y) * height,
-      );
-      const destinationDistance = Math.hypot(
-        (candidateX - 0.9) * width,
-        (candidateY - 0.72) * height,
-      );
-      const holeDistance = Math.hypot(candidateX * width - hole.x, candidateY * height - hole.y);
-      if (
-        startDistance <= minDimension * 0.12 ||
-        destinationDistance <= minDimension * 0.11 ||
-        holeDistance <= minDimension * 0.38 ||
-        !isClearOfExistingStars(candidateX, candidateY) ||
-        !isClearOfMissionUi(candidateX, candidateY)
-      ) {
-        return false;
-      }
+  pickupTypes.forEach((pickupType) => {
+    for (let index = 0; index < pickupType.count; index += 1) {
+      const position = findPickupPosition(placed, minDimension, hole);
+      placed.push({
+        ...position,
+        type: pickupType.type,
+        radiusFactor: pickupType.radiusFactor,
+        phase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        collected: false,
+      });
+    }
+  });
 
-      const clearCheckpoints = checkpoints.every(
-        (checkpoint) =>
-          Math.hypot(
-            (candidateX - checkpoint.x) * width,
-            (candidateY - checkpoint.y) * height,
-          ) >
-          minDimension * 0.09,
-      );
-      const clearObstacles = obstacles.every(
-        (obstacle) =>
-          Math.hypot(
-            (candidateX - obstacle.x) * width,
-            (candidateY - obstacle.y) * height,
-          ) >
-          minDimension * 0.07 + obstacle.radiusFactor * minDimension,
-      );
-      return !requireClearPath || (clearCheckpoints && clearObstacles);
-    };
+  return placed;
+}
 
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      const candidateX = 0.06 + Math.random() * 0.88;
-      const candidateY = 0.08 + Math.random() * 0.84;
-      if (isValidPosition(candidateX, candidateY, true)) {
+function findPickupPosition(placed, minDimension, hole) {
+  let x = 0.5;
+  let y = 0.5;
+  let positionFound = false;
+
+  const isClearOfExistingPickups = (candidateX, candidateY) =>
+    placed.every(
+      (item) =>
+        Math.hypot((candidateX - item.x) * width, (candidateY - item.y) * height) >
+        minDimension * 0.095,
+    );
+  const isClearOfMissionUi = (candidateX, candidateY) =>
+    !pointIsCoveredByMissionUi(candidateX, candidateY, minDimension * 0.045);
+  const isValidPosition = (candidateX, candidateY, requireClearPath) => {
+    const startDistance = Math.hypot(
+      (candidateX - player.x) * width,
+      (candidateY - player.y) * height,
+    );
+    const destinationDistance = Math.hypot(
+      (candidateX - 0.9) * width,
+      (candidateY - 0.72) * height,
+    );
+    const holeDistance = Math.hypot(candidateX * width - hole.x, candidateY * height - hole.y);
+    if (
+      startDistance <= minDimension * 0.12 ||
+      destinationDistance <= minDimension * 0.11 ||
+      holeDistance <= minDimension * 0.38 ||
+      !isClearOfExistingPickups(candidateX, candidateY) ||
+      !isClearOfMissionUi(candidateX, candidateY)
+    ) {
+      return false;
+    }
+
+    const clearCheckpoints = checkpoints.every(
+      (checkpoint) =>
+        Math.hypot(
+          (candidateX - checkpoint.x) * width,
+          (candidateY - checkpoint.y) * height,
+        ) >
+        minDimension * 0.09,
+    );
+    const clearObstacles = obstacles.every(
+      (obstacle) =>
+        Math.hypot(
+          (candidateX - obstacle.x) * width,
+          (candidateY - obstacle.y) * height,
+        ) >
+        minDimension * 0.07 + obstacle.radiusFactor * minDimension,
+    );
+    const clearGates = shiftingGates.every(
+      (gate) => Math.abs(candidateX - gate.x) * width > minDimension * 0.06,
+    );
+    return clearGates && (!requireClearPath || (clearCheckpoints && clearObstacles));
+  };
+
+  for (let attempt = 0; attempt < 160; attempt += 1) {
+    const candidateX = 0.06 + Math.random() * 0.88;
+    const candidateY = 0.08 + Math.random() * 0.84;
+    if (isValidPosition(candidateX, candidateY, true)) {
+      x = candidateX;
+      y = candidateY;
+      positionFound = true;
+      break;
+    }
+  }
+
+  for (let row = 0; !positionFound && row <= 24; row += 1) {
+    for (let column = 0; column <= 24; column += 1) {
+      const candidateX = 0.04 + (column / 24) * 0.92;
+      const candidateY = 0.06 + (row / 24) * 0.88;
+      if (isValidPosition(candidateX, candidateY, false)) {
         x = candidateX;
         y = candidateY;
         positionFound = true;
         break;
       }
     }
-
-    for (let row = 0; !positionFound && row <= 24; row += 1) {
-      for (let column = 0; column <= 24; column += 1) {
-        const candidateX = 0.04 + (column / 24) * 0.92;
-        const candidateY = 0.06 + (row / 24) * 0.88;
-        if (isValidPosition(candidateX, candidateY, false)) {
-          x = candidateX;
-          y = candidateY;
-          positionFound = true;
-          break;
-        }
-      }
-    }
-
-    if (!positionFound) {
-      throw new Error("Unable to place a visible star pickup.");
-    }
-
-    placed.push({
-      x,
-      y,
-      radiusFactor: 0.022,
-      phase: Math.random() * Math.PI * 2,
-      rotation: Math.random() * Math.PI * 2,
-      collected: false,
-    });
   }
-  return placed;
+
+  if (!positionFound) {
+    throw new Error("Unable to place a visible collectible.");
+  }
+
+  return { x, y };
 }
 
 function createCheckpoints() {
@@ -903,8 +943,11 @@ function updateScoring(delta, time) {
       )
     ) {
       item.collected = true;
-      pointsAwarded += STAR_PICKUP_POINTS;
-      notification = `STAR +${STAR_PICKUP_POINTS}`;
+      const points = item.type === "crystal" ? CRYSTAL_PICKUP_POINTS : STAR_PICKUP_POINTS;
+      pointsAwarded += points;
+      notification = `${item.type.toUpperCase()} +${points}`;
+      collectionEffects.push(createCollectionEffect(item, time));
+      playCollectionSound(item.type);
     }
   });
 
@@ -1281,7 +1324,7 @@ function drawCheckpoints(time) {
   });
 }
 
-function drawStarPickups(time) {
+function drawCollectibles(time) {
   if (missionStartedAt === null) {
     return;
   }
@@ -1295,40 +1338,123 @@ function drawStarPickups(time) {
     const radius = item.radiusFactor * minDimension;
     const rotation = reducedMotion.matches ? item.rotation : item.rotation + time * 0.00035;
     const pulse = reducedMotion.matches ? 0 : (Math.sin(time / 260 + item.phase) + 1) * 0.12;
+    const isCrystal = item.type === "crystal";
+    const glowColor = isCrystal ? "rgba(91, 225, 255, 0.34)" : "rgba(255, 230, 153, 0.42)";
+    const glowEdgeColor = isCrystal ? "rgba(63, 180, 255, 0.14)" : "rgba(255, 203, 105, 0.15)";
+    const glowRadius = radius * (2.8 + pulse);
 
     context.save();
     context.translate(item.x * width, item.y * height);
     context.rotate(rotation);
 
-    const glow = context.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * (2.8 + pulse));
-    glow.addColorStop(0, "rgba(255, 230, 153, 0.42)");
-    glow.addColorStop(0.35, "rgba(255, 203, 105, 0.15)");
-    glow.addColorStop(1, "rgba(255, 203, 105, 0)");
+    const glow = context.createRadialGradient(0, 0, radius * 0.15, 0, 0, glowRadius);
+    glow.addColorStop(0, glowColor);
+    glow.addColorStop(0.35, glowEdgeColor);
+    glow.addColorStop(1, isCrystal ? "rgba(63, 180, 255, 0)" : "rgba(255, 203, 105, 0)");
     context.fillStyle = glow;
     context.beginPath();
-    context.arc(0, 0, radius * (2.8 + pulse), 0, Math.PI * 2);
+    context.arc(0, 0, glowRadius, 0, Math.PI * 2);
     context.fill();
 
-    context.shadowColor = "#ffe69c";
-    context.shadowBlur = radius * 0.8;
-    context.fillStyle = "#fff4c4";
-    context.strokeStyle = "#ffc96a";
-    context.lineWidth = Math.max(1, radius * 0.12);
-    context.beginPath();
-    for (let point = 0; point < 10; point += 1) {
-      const pointRadius = point % 2 === 0 ? radius : radius * 0.44;
-      const angle = (point / 10) * Math.PI * 2 - Math.PI / 2;
-      const x = Math.cos(angle) * pointRadius;
-      const y = Math.sin(angle) * pointRadius;
-      if (point === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
+    if (isCrystal) {
+      context.shadowColor = "#5ce8ff";
+      context.shadowBlur = radius * 0.95;
+      context.lineWidth = Math.max(1, radius * 0.1);
+      context.strokeStyle = "#a9f6ff";
+      const crystalFill = context.createLinearGradient(-radius, -radius, radius, radius);
+      crystalFill.addColorStop(0, "#e5ffff");
+      crystalFill.addColorStop(0.42, "#59e5ff");
+      crystalFill.addColorStop(1, "#3d8cff");
+      context.fillStyle = crystalFill;
+      context.beginPath();
+      context.moveTo(0, -radius * 1.15);
+      context.lineTo(radius * 0.68, -radius * 0.42);
+      context.lineTo(radius * 0.5, radius * 0.66);
+      context.lineTo(0, radius * 1.15);
+      context.lineTo(-radius * 0.5, radius * 0.66);
+      context.lineTo(-radius * 0.68, -radius * 0.42);
+      context.closePath();
+      context.fill();
+      context.stroke();
+
+      context.shadowBlur = 0;
+      context.fillStyle = "rgba(232, 255, 255, 0.78)";
+      context.beginPath();
+      context.moveTo(0, -radius * 1.02);
+      context.lineTo(0, radius * 0.98);
+      context.lineTo(-radius * 0.5, radius * 0.58);
+      context.lineTo(-radius * 0.62, -radius * 0.38);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = "rgba(225, 255, 255, 0.78)";
+      context.lineWidth = Math.max(1, radius * 0.07);
+      context.beginPath();
+      context.moveTo(0, -radius * 0.98);
+      context.lineTo(radius * 0.52, -radius * 0.37);
+      context.lineTo(0, radius * 0.98);
+      context.stroke();
+    } else {
+      context.shadowColor = "#ffe69c";
+      context.shadowBlur = radius * 0.8;
+      context.fillStyle = "#fff4c4";
+      context.strokeStyle = "#ffc96a";
+      context.lineWidth = Math.max(1, radius * 0.12);
+      context.beginPath();
+      for (let point = 0; point < 10; point += 1) {
+        const pointRadius = point % 2 === 0 ? radius : radius * 0.44;
+        const angle = (point / 10) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(angle) * pointRadius;
+        const y = Math.sin(angle) * pointRadius;
+        if (point === 0) {
+          context.moveTo(x, y);
+        } else {
+          context.lineTo(x, y);
+        }
       }
+      context.closePath();
+      context.fill();
+      context.stroke();
     }
-    context.closePath();
-    context.fill();
+    context.restore();
+  });
+}
+
+function drawCollectionEffects(time) {
+  collectionEffects = collectionEffects.filter(
+    (effect) => time - effect.startedAt < COLLECTION_EFFECT_DURATION,
+  );
+  const minDimension = Math.min(width, height);
+
+  collectionEffects.forEach((effect) => {
+    const progress = reducedMotion.matches
+      ? 0
+      : (time - effect.startedAt) / COLLECTION_EFFECT_DURATION;
+    const isCrystal = effect.type === "crystal";
+    const color = isCrystal ? "104, 232, 255" : "255, 224, 142";
+    const centerX = effect.x * width;
+    const centerY = effect.y * height;
+    const ringRadius = minDimension * (reducedMotion.matches ? 0.045 : 0.012 + progress * 0.075);
+    const alpha = reducedMotion.matches ? 0.7 : 1 - progress;
+
+    context.save();
+    context.globalAlpha = alpha;
+    context.strokeStyle = `rgba(${color}, 0.9)`;
+    context.lineWidth = Math.max(1.5, minDimension * 0.003);
+    context.shadowColor = `rgb(${color})`;
+    context.shadowBlur = minDimension * 0.018;
+    context.beginPath();
+    context.arc(centerX, centerY, ringRadius, 0, Math.PI * 2);
     context.stroke();
+    context.shadowBlur = 0;
+    effect.particles.forEach((particle) => {
+      const distance = minDimension * (reducedMotion.matches ? 0.06 : 0.015 + progress * particle.distance);
+      const x = centerX + Math.cos(particle.angle) * distance;
+      const y = centerY + Math.sin(particle.angle) * distance;
+      context.fillStyle = `rgba(${color}, 0.95)`;
+      context.beginPath();
+      context.arc(x, y, Math.max(1, minDimension * 0.004), 0, Math.PI * 2);
+      context.fill();
+    });
     context.restore();
   });
 }
@@ -1650,9 +1776,10 @@ function drawScene(time, delta) {
   drawPlanets(time);
   drawObstacles(time);
   drawCheckpoints(time);
-  drawStarPickups(time);
+  drawCollectibles(time);
   drawBlackHole(time);
   drawShip(time);
+  drawCollectionEffects(time);
 
   if (!reducedMotion.matches) {
     stars.forEach((star) => {
@@ -1707,6 +1834,7 @@ function showMenu() {
   shiftingGates = [];
   obstacleImpactUntil = 0;
   collectibles = [];
+  collectionEffects = [];
   checkpoints = [];
   missionScore = 0;
   survivalScoreRemainder = 0;
@@ -1733,6 +1861,7 @@ function startMission() {
   integrity = 100;
   missionScore = 0;
   survivalScoreRemainder = 0;
+  collectionEffects = [];
   obstacleImpactUntil = 0;
   scoreToastUntil = 0;
   scoreToast.hidden = true;
@@ -1752,7 +1881,7 @@ function startMission() {
   checkpoints = createCheckpoints();
   shiftingGates = createShiftingGates();
   createObstacles();
-  collectibles = createStarPickups();
+  collectibles = createCollectibles();
   scoreToast.hidden = true;
   updateScoreHud();
   updateMissionHud(0, false);
@@ -1803,6 +1932,27 @@ function setSoundButtonState(isEnabled) {
   soundButton.setAttribute("aria-pressed", String(isEnabled));
   soundLabel.textContent = isEnabled ? "SOUND ON" : "SOUND OFF";
   soundIcon.textContent = isEnabled ? "♫" : "♪";
+}
+
+function playCollectionSound(type) {
+  if (!soundEnabled || !audioContext || audioContext.state !== "running") {
+    return;
+  }
+
+  const now = audioContext.currentTime;
+  const oscillator = audioContext.createOscillator();
+  const volume = audioContext.createGain();
+  const isCrystal = type === "crystal";
+  oscillator.type = isCrystal ? "sine" : "triangle";
+  oscillator.frequency.setValueAtTime(isCrystal ? 880 : 660, now);
+  oscillator.frequency.exponentialRampToValueAtTime(isCrystal ? 1320 : 990, now + 0.12);
+  volume.gain.setValueAtTime(0.0001, now);
+  volume.gain.exponentialRampToValueAtTime(isCrystal ? 0.035 : 0.024, now + 0.012);
+  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+  oscillator.connect(volume);
+  volume.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.23);
 }
 
 async function toggleSound() {
