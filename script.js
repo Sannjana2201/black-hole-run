@@ -1,6 +1,9 @@
 const canvas = document.querySelector("#game-canvas");
 const canvasFrame = document.querySelector(".canvas-frame");
 const context = canvas.getContext("2d");
+const pauseButton = document.querySelector("#pause-button");
+const pauseOverlay = document.querySelector("#pause-overlay");
+const resumeButton = document.querySelector("#resume-button");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const GRAVITY_RAMP_DURATION = 40000;
 const GRAVITY_ACCELERATION_FACTOR = 0.22;
@@ -138,6 +141,8 @@ let missionStartedAt = null;
 let missionEndedAt = null;
 let missionTimeRemaining = MISSION_TIME_LIMIT_SECONDS * 1000;
 let missionState = "ready";
+let pausedDuration = 0;
+let pauseStartedAt = null;
 let integrity = 100;
 let obstacles = [];
 let shiftingGates = [];
@@ -2052,9 +2057,13 @@ function drawScene(time, delta) {
 
 function animate(time) {
   animationFrame = 0;
-  const delta = lastFrameTime ? Math.min(time - lastFrameTime, 40) : 16.67;
-  lastFrameTime = time;
-  drawScene(time, delta);
+  if (missionState === "paused") {
+    return;
+  }
+  const gameTime = time - pausedDuration;
+  const delta = lastFrameTime ? Math.min(gameTime - lastFrameTime, 40) : 16.67;
+  lastFrameTime = gameTime;
+  drawScene(gameTime, delta);
   const input = getFlightInput();
   if (!reducedMotion.matches || !missionScreen.hidden || input.x || input.y || isPlayerMoving()) {
     animationFrame = window.requestAnimationFrame(animate);
@@ -2062,7 +2071,7 @@ function animate(time) {
 }
 
 function startAnimation() {
-  if (!animationFrame && !document.hidden) {
+  if (!animationFrame && !document.hidden && missionState !== "paused") {
     lastFrameTime = 0;
     animationFrame = window.requestAnimationFrame(animate);
   }
@@ -2081,12 +2090,49 @@ function clearFlightInput() {
   player.bank = 0;
 }
 
+function pauseMission() {
+  if (missionState !== "active") {
+    return;
+  }
+
+  missionState = "paused";
+  pauseStartedAt = performance.now();
+  clearFlightInput();
+  pauseOverlay.hidden = false;
+  document.body.classList.add("is-mission-paused");
+  systemStatus.textContent = "MISSION PAUSED";
+  if (animationFrame) {
+    window.cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  }
+  resumeButton.focus();
+}
+
+function resumeMission() {
+  if (missionState !== "paused" || pauseStartedAt === null) {
+    return;
+  }
+
+  pausedDuration += performance.now() - pauseStartedAt;
+  pauseStartedAt = null;
+  missionState = "active";
+  pauseOverlay.hidden = true;
+  document.body.classList.remove("is-mission-paused");
+  systemStatus.textContent = "MISSION IN PROGRESS";
+  startAnimation();
+  pauseButton.focus();
+}
+
 function formatSector(sector) {
   return String(sector).padStart(2, "0");
 }
 
 function showMenu() {
   clearFlightInput();
+  pausedDuration = 0;
+  pauseStartedAt = null;
+  pauseOverlay.hidden = true;
+  document.body.classList.remove("is-mission-paused");
   missionStartedAt = null;
   missionEndedAt = null;
   missionState = "ready";
@@ -2119,6 +2165,10 @@ function showMenu() {
 
 function startMission() {
   clearFlightInput();
+  pausedDuration = 0;
+  pauseStartedAt = null;
+  pauseOverlay.hidden = true;
+  document.body.classList.remove("is-mission-paused");
   player.x = 0.25;
   player.y = 0.72;
   player.facing = 1;
@@ -2155,6 +2205,7 @@ function startMission() {
   updateMissionHud(0, false);
   systemStatus.textContent = "MISSION IN PROGRESS";
   startAnimation();
+  pauseButton.focus();
 }
 
 function launchMission() {
@@ -2398,6 +2449,10 @@ async function toggleSound() {
 }
 
 document.querySelector("#play-button").addEventListener("click", launchMission);
+pauseButton.addEventListener("click", pauseMission);
+resumeButton.addEventListener("click", resumeMission);
+document.querySelector("#restart-button").addEventListener("click", startMission);
+document.querySelector("#pause-menu-button").addEventListener("click", showMenu);
 document.querySelector("#return-button").addEventListener("click", showMenu);
 document.querySelector("#retry-button").addEventListener("click", startMission);
 document.querySelector("#result-menu-button").addEventListener("click", showMenu);
@@ -2458,7 +2513,12 @@ document.addEventListener("keydown", (event) => {
     showMenu();
     return;
   }
-  if (missionScreen.hidden || howToPlayDialog.open || levelSelectDialog.open) {
+  if (
+    missionScreen.hidden ||
+    missionState === "paused" ||
+    howToPlayDialog.open ||
+    levelSelectDialog.open
+  ) {
     return;
   }
 
@@ -2483,7 +2543,7 @@ document.querySelectorAll(".touch-control").forEach((control) => {
   };
 
   control.addEventListener("pointerdown", (event) => {
-    if (missionScreen.hidden) {
+    if (missionScreen.hidden || missionState !== "active") {
       return;
     }
     event.preventDefault();
@@ -2500,6 +2560,7 @@ document.querySelectorAll(".touch-control").forEach((control) => {
 canvasFrame.addEventListener("pointerdown", (event) => {
   if (
     missionScreen.hidden ||
+    missionState !== "active" ||
     event.button !== 0 ||
     event.target.closest("button, a, .mission-card")
   ) {

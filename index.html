@@ -152,6 +152,9 @@
               </div>
               <p class="destination-copy">OBJECTIVE <span>REACH EXIT PORTAL</span></p>
               <div class="mission-actions">
+                <button class="button button-secondary" id="pause-button" type="button" aria-label="Pause mission">
+                  PAUSE
+                </button>
                 <button
                   class="button button-secondary mission-sound-button"
                   id="mission-sound-button"
@@ -162,7 +165,7 @@
                   <span id="mission-sound-label">SOUND OFF</span>
                 </button>
                 <button class="button button-secondary return-button" id="return-button" type="button">
-                  RETURN TO MAIN MENU
+                  MAIN MENU
                 </button>
               </div>
             </div>
@@ -189,6 +192,25 @@
             <div class="result-actions">
               <button class="button button-primary" id="retry-button" type="button">RETRY MISSION</button>
               <button class="button button-secondary" id="result-menu-button" type="button">RETURN TO MENU</button>
+            </div>
+          </section>
+          <section
+            class="pause-overlay"
+            id="pause-overlay"
+            aria-labelledby="pause-title"
+            aria-modal="true"
+            role="dialog"
+            hidden
+          >
+            <div class="pause-card">
+              <p class="eyebrow">FLIGHT SUSPENDED</p>
+              <h2 id="pause-title">Mission paused</h2>
+              <p>Your ship and mission timer are on hold.</p>
+              <div class="pause-actions">
+                <button class="button button-primary" id="resume-button" type="button">RESUME</button>
+                <button class="button button-secondary" id="restart-button" type="button">RESTART MISSION</button>
+                <button class="button button-secondary" id="pause-menu-button" type="button">MAIN MENU</button>
+              </div>
             </div>
           </section>
         </div>
@@ -219,6 +241,7 @@
         <li><span class="instruction-number">04</span> Grab shield, speed boost, and gravity resistance power-ups for temporary abilities.</li>
         <li><span class="instruction-number">05</span> Avoid rocks and closed gates; impacts damage your hull.</li>
         <li><span class="instruction-number">06</span> Reach the glowing cyan exit portal before the countdown expires.</li>
+        <li><span class="instruction-number">07</span> Pause anytime to resume, restart, or return to the main menu.</li>
       </ul>
       <p class="dialog-note">Choose a sector and launch when you're ready.</p>
     </dialog>
